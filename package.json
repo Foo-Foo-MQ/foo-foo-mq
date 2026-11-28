@@ -4,10 +4,18 @@
   "description": "Abstractions to simplify working with the RabbitMQ",
   "main": "src/index.js",
   "types": "src/index.d.ts",
+  "files": [
+    "src/",
+    "docs/",
+    "CHANGELOG.md"
+  ],
   "engines": {
     "node": ">=20 <=26"
   },
-  "repository": "https://github.com/Foo-Foo-MQ/foo-foo-mq",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Foo-Foo-MQ/foo-foo-mq.git"
+  },
   "scripts": {
     "lint": "semistandard",
     "lint-fix": "semistandard --fix",
