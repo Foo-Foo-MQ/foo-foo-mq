@@ -243,20 +243,26 @@ describe('Connection FSM', function () {
       });
 
       describe('when closing with queues', function () {
-        let queueMock;
-        const queue = { release: noOp };
+        const queueMocks = [];
+        let staleQueueMock;
         before(function () {
-          queueMock = sinon.mock(queue);
-          queueMock.expects('release').exactly(5).returns(Promise.resolve(true));
-          connection.addQueue(queue);
-          connection.addQueue(queue);
-          connection.addQueue(queue);
-          connection.addQueue(queue);
-          connection.addQueue(queue);
+          // a queue recreated with the same name (e.g. after a reconnect) replaces the earlier one
+          const staleQueue = { name: 'q1', release: noOp };
+          staleQueueMock = sinon.mock(staleQueue);
+          staleQueueMock.expects('release').never();
+          connection.addQueue(staleQueue);
+
+          ['q1', 'q2', 'q3', 'q4', 'q5'].forEach((name) => {
+            const queue = { name, release: noOp };
+            const queueMock = sinon.mock(queue);
+            queueMock.expects('release').once().returns(Promise.resolve(true));
+            queueMocks.push(queueMock);
+            connection.addQueue(queue);
+          });
 
           monad.close = function () {
             // prevents the promise from being returned if the queues haven't all resolved
-            queueMock.verify();
+            queueMocks.forEach((queueMock) => queueMock.verify());
             monad.raise('released');
             return Promise.resolve(true);
           };
@@ -266,7 +272,11 @@ describe('Connection FSM', function () {
         });
 
         it('should have destroyed all queues before closing', function () {
-          queueMock.verify();
+          queueMocks.forEach((queueMock) => queueMock.verify());
+        });
+
+        it('should not wait on a queue that was replaced by one with the same name', function () {
+          staleQueueMock.verify();
         });
 
         after(function () {
