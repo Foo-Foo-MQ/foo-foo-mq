@@ -202,8 +202,9 @@ const Factory = function (options, connection, topology, serializers, exchangeFn
         failedSub = this.once('failed', (err) => {
           onRejected.bind(this)(err);
         });
-        closedSub = this.once('closed', (err) => {
-          onRejected.bind(this)(err);
+        // the 'closed' event carries no error, so in-flight publishes need one of their own
+        closedSub = this.once('closed', () => {
+          onRejected.bind(this)(new Error(format("Exchange '%s' on connection '%s' was closed before the publish was confirmed", this.name, connection.name)));
         });
         this.deferred.push(reject);
         this.handle('publish', op);

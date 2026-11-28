@@ -121,19 +121,37 @@ function publish (channel, options, topology, log, serializers, message) {
     return sequence;
   }
 
+  // channel operations return a promise that rejects if the channel can't take the message,
+  // e.g. amqplib throwing 'Connection closing' while the connection drops; left unhandled,
+  // that rejection would crash the process on Node 15+
+  function onChannelRejected (handle) {
+    return function (result) {
+      if (result && typeof result.then === 'function') {
+        result.then(null, handle);
+      }
+    };
+  }
+
   if (options.noConfirm) {
-    channel.publish(
+    // unconfirmed publishes resolve without waiting on the broker, so a failure can only be logged
+    onChannelRejected(function (err) {
+      exLog.error("Unconfirmed publish of message type '%s' to exchange '%s' on connection '%s' failed with '%s'",
+        publishOptions.type,
+        channelName,
+        topology.connection.name,
+        err);
+    })(channel.publish(
       channelName,
       effectiveKey,
       payload,
       publishOptions
-    );
+    ));
     return Promise.resolve();
   } else {
     const deferred = defer();
     const promise = deferred.promise;
 
-    channel.publish(
+    onChannelRejected(deferred.reject)(channel.publish(
       channelName,
       effectiveKey,
       payload,
@@ -145,7 +163,7 @@ function publish (channel, options, topology, log, serializers, message) {
           deferred.resolve(i);
         }
       }
-    );
+    ));
     return promise
       .then(onConfirmed, onRejected);
   }
