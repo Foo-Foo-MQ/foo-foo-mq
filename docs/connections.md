@@ -32,7 +32,7 @@ Options is a hash that can contain the following:
 | **failAfter** | limits how long foofoomq will attempt to connect (in seconds). | `60` |
 | **retryLimit** | limits how many consecutive failed attempts foofoomq will make. | `3` |
 | **waitMin** | how long to delay (in ms) before initial reconnect. | `0` |
-| **waitMax** | maximum delay (in ms) between retry attempts. | `5000` |
+| **waitMax** | maximum delay (in ms) between retry attempts. The delay resets to `waitMin` once a connection or channel has stayed up for this long. | `5000` |
 | **waitIncrement** | how much to increase the delay (in ms) with each retry attempt. | `100` |
 | **clientProperties** | custom client properties which show up under connection in the management console. | |
 
