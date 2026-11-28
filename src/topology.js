@@ -224,6 +224,13 @@ Topology.prototype.createPrimitive = function (Primitive, primitiveType, options
 };
 
 Topology.prototype.createDefaultExchange = function () {
+  // after a reconnect the existing default exchange is re-established by reconnectChannels;
+  // creating another one would leave the original registered on the connection in a closed
+  // state, where its release never resolves and close/shutdown hangs
+  const existing = this.channels['exchange:'];
+  if (existing) {
+    return Promise.resolve(existing);
+  }
   return this.createExchange({ name: '', passive: true });
 };
 

@@ -139,12 +139,15 @@ const Connection = function (options, connectionFn, channelFn) {
       }.bind(this);
     },
 
+    // A queue or exchange that is recreated (e.g. while rebuilding topology after a reconnect)
+    // replaces the earlier one with the same name. Otherwise the stale one, which never
+    // releases, would stay registered here and make close/shutdown wait on it forever.
     addQueue: function (queue) {
-      queues.push(queue);
+      queues = queues.filter((q) => q.name !== queue.name).concat(queue);
     },
 
     addExchange: function (exchange) {
-      exchanges.push(exchange);
+      exchanges = exchanges.filter((e) => e.name !== exchange.name).concat(exchange);
     },
 
     clearConnectionTimeout: function () {
