@@ -13,6 +13,7 @@ const defer = require('./defer');
   'failed' - connection lost
   'unreachable' - no end points could be reached within threshold
   'return' - published message was returned by AMQP
+  'channel.failed' - a channel failed while the connection was established
 */
 
 /* logs:
@@ -25,6 +26,7 @@ const defer = require('./defer');
     * `warn`:
       * attempt to acquire a channel during user initiated connection close
       * attempt to acquire a channel on a user-closed connection
+      * channel failure while connected
     * `error`:
       * on failed channel creation
       * failed reconnection
@@ -62,17 +64,15 @@ const Connection = function (options, connectionFn, channelFn) {
           channel = channelFn.create(connection, name, confirm);
           channels[name] = channel;
           channel.on('acquired', () => {
-            this._onChannel.bind(this, name, context);
+            this._onChannel(name, context, channel);
             resolve(channel);
           });
           channel.on('return', (raw) => {
             this.emit('return', raw);
           });
-          // channel.on('failed', () => {
-          //   todo: figure out why this breaks the tests https://github.com/Foo-Foo-MQ/foo-foo-mq/actions/runs/7660491629/job/20877897843
-          //   this.transition('failed');
-          //   this.handle('failed');
-          // });
+          channel.on('failed', (err) => {
+            this._onChannelFailed(name, context, err);
+          });
         });
       } else {
         return Promise.resolve(channel);
@@ -82,6 +82,21 @@ const Connection = function (options, connectionFn, channelFn) {
     _onChannel: function (name, context, channel) {
       log.debug("Acquired channel '%s' on '%s' successfully for '%s'", name, this.name, context);
       return channel;
+    },
+
+    _onChannelFailed: function (name, context, error) {
+      // channel failures while the connection itself is down are a consequence
+      // of the connection failure, which is already reported via 'failed'
+      if (this.state !== 'connected') {
+        return;
+      }
+      log.warn("Channel '%s' on '%s' for '%s' failed with %s", name, this.name, context, error);
+      this.emit('channel.failed', {
+        connectionName: this.name,
+        channelName: name,
+        context: context,
+        error: error
+      });
     },
 
     _onChannelFailure: function (name, context, error) {

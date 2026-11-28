@@ -118,6 +118,11 @@ Broker.prototype.addConnection = function (opts) {
       connection.on('return', (raw) => {
         self.emit('return', raw);
       });
+
+      connection.on('channel.failed', (failure) => {
+        self.emit('channel.failed', failure);
+        self.emit(name + '.channel.failed', failure);
+      });
       self.connections[name] = topology;
     } else {
       connection = self.connections[name];

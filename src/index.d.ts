@@ -91,6 +91,7 @@ declare namespace Broker {
   ): void;
 
   // Event handler
+  export function on(event: "channel.failed" | `${string}.channel.failed`, handler: (failure: ChannelFailure) => void): any;
   export function on(event: string, handler: (...args: any[]) => void): any;
   /** Remove all event subscriptions */
   export function off(): void;
@@ -241,6 +242,13 @@ declare namespace Broker {
     messageTtl?: number;
     type?: "classic" | "quorum";
     overflow?: "drop-head" | "reject-publish";
+  }
+
+  export interface ChannelFailure {
+    connectionName: string;
+    channelName: string;
+    context: string;
+    error: Error;
   }
 
   export interface BindingOptions {

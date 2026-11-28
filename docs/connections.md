@@ -112,6 +112,29 @@ foo-foo-mq emits both generic and specific connectivity events that you can bind
 The connection object is passed to the event handler for each event.
 Use the `name` property of the connection object to determine which connection the generic events fired for.
 
+### Channel Failures
+
+When the broker closes an individual channel while its connection is still established
+(e.g. `406 PRECONDITION_FAILED - unknown delivery tag`, or `404 NOT_FOUND` from a passive declare), foo-foo-mq emits:
+
+ * `channel.failed` - for any connection
+ * `[connectionName].channel.failed` - for a specific connection
+
+These events are informational and do not fail the connection. The handler receives an object with the following properties:
+
+| property | description |
+|--:|:--|
+| **connectionName** | name of the connection the channel belongs to |
+| **channelName** | name of the channel that failed (e.g. `queue:my-queue` for a queue, the exchange name for an exchange, or `control`) |
+| **context** | description of what the channel is used for |
+| **error** | the error reported by amqplib |
+
+```js
+rabbit.on('channel.failed', ({ connectionName, channelName, error }) => {
+  console.error(`channel '${channelName}' on '${connectionName}' failed: ${error.message}`);
+});
+```
+
 > !IMPORTANT! - foo-foo-mq handles connectivity for you.
 > Modifying the connection directly isn't supported, *just don't*.
 
