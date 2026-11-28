@@ -5,7 +5,7 @@
   "main": "src/index.js",
   "types": "src/index.d.ts",
   "engines": {
-    "node": ">=20 <=24"
+    "node": ">=20 <=26"
   },
   "repository": "https://github.com/Foo-Foo-MQ/foo-foo-mq",
   "scripts": {
@@ -88,7 +88,7 @@
     "coveralls": "^3.0.9",
     "cz-conventional-changelog": "^3.3.0",
     "lodash": "4.17.x",
-    "mocha": "^10.0.0",
+    "mocha": "^11.8.0",
     "mocha-lcov-reporter": "^1.3.0",
     "nyc": "^15.1.0",
     "request": "^2.83.0",
