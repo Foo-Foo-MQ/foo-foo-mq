@@ -253,9 +253,14 @@ declare namespace Broker {
     name: string;
     type: ExchangeType;
     publishTimeout?: number;
+    replyTimeout?: number;
     alternate?: string;
     persistent?: boolean;
     durable?: boolean;
+    autoDelete?: boolean;
+    passive?: boolean;
+    limit?: number;
+    noConfirm?: boolean;
   }
 
   export interface PublishOptions<MessageBodyType = any> {
