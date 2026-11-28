@@ -1,7 +1,9 @@
 // Topic matching for events and message handler dispatch.
 //
 // Topics are dot-delimited. In a subscription pattern, `*` matches exactly one segment and `#`
-// matches anything, including nothing (e.g. `#.connection.failed`, `my-queue.*`, `#`).
+// matches any number of characters (e.g. `#.connection.failed`, `my-queue.*`, `#`). Unlike
+// RabbitMQ's own routing, a trailing `.#` still needs the `.`: `a.#` matches `a.b` but not `a`,
+// while a leading `#.` can match nothing: `#.failed` matches `failed`.
 //
 // These are the rules foo-foo-mq has always used through postal and monologue (which share the
 // same implementation), reproduced exactly, including that literal segments are placed into the

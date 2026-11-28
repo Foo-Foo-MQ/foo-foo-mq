@@ -198,6 +198,130 @@ describe('Emitter', function () {
   });
 });
 
+describe('Delivery order and caching', function () {
+  // after a topic's first delivery its subscriber list is cached, and later subscriptions are
+  // appended to it, as monologue (always) and postal (unless `noCacheKeys`) did
+
+  const subscribeAndRedeliver = (subscribe, deliver) => {
+    const calls = [];
+    subscribe('a.#', () => calls.push('h1'));
+    deliver();
+    calls.length = 0;
+    subscribe('a.b', () => calls.push('h2'));
+    subscribe('a.#', () => calls.push('h3'));
+    deliver();
+    return calls;
+  };
+
+  it('should append later subscriptions to an emitted topic in subscription order', function () {
+    const emitter = new Emitter();
+    subscribeAndRedeliver((t, cb) => emitter.on(t, cb), () => emitter.emit('a.b')).should.eql(['h1', 'h2', 'h3']);
+  });
+
+  it('should cache an emitted topic even before anything subscribes to it', function () {
+    const emitter = new Emitter();
+    const calls = [];
+    emitter.emit('a.b');
+    emitter.on('a.#', () => calls.push('h1'));
+    emitter.on('a.b', () => calls.push('h2'));
+    emitter.on('a.#', () => calls.push('h3'));
+    emitter.emit('a.b');
+    calls.should.eql(['h1', 'h2', 'h3']);
+  });
+
+  it('should append later subscriptions to a published channel topic in subscription order', function () {
+    const channel = new Channel('order-cached');
+    subscribeAndRedeliver((t, cb) => channel.subscribe(t, cb), () => channel.publish('a.b', {})).should.eql(['h1', 'h2', 'h3']);
+  });
+
+  it('should not cache channel topics published with noCacheKeys, keeping pattern order', function () {
+    const channel = new Channel('order-uncached');
+    const noCache = { resolverNoCache: true };
+    subscribeAndRedeliver((t, cb) => channel.subscribe(t, cb), () => channel.publish('a.b', {}, noCache)).should.eql(['h1', 'h3', 'h2']);
+    channel._cache.should.eql({});
+  });
+
+  it('should only cache a channel topic once something matches it', function () {
+    const channel = new Channel('order-unmatched');
+    const calls = [];
+    channel.publish('a.b', {});
+    channel.subscribe('a.#', () => calls.push('h1'));
+    channel.subscribe('a.b', () => calls.push('h2'));
+    channel.subscribe('a.#', () => calls.push('h3'));
+    channel.publish('a.b', {});
+    calls.should.eql(['h1', 'h3', 'h2']);
+  });
+
+  it('should invoke a subscription added during a first delivery only once on later deliveries', function () {
+    // node-monologue cached such a subscription twice and then invoked it twice per event
+    const emitter = new Emitter();
+    const calls = [];
+    let added = false;
+    emitter.on('x.*', () => {
+      calls.push('first');
+      if (!added) {
+        added = true;
+        emitter.on('x.y', () => calls.push('late'));
+      }
+    });
+    emitter.emit('x.y');
+    calls.length = 0;
+    emitter.emit('x.y');
+    calls.should.eql(['first', 'late']);
+  });
+
+  it('should remove an unsubscribed subscription from cached topics', function () {
+    const emitter = new Emitter();
+    const calls = [];
+    const subscription = emitter.on('a.*', () => calls.push('removed'));
+    emitter.on('#', () => calls.push('kept'));
+    emitter.emit('a.b');
+    subscription.unsubscribe();
+    calls.length = 0;
+    emitter.emit('a.b').should.equal(1);
+    calls.should.eql(['kept']);
+    subscription.cacheKeys.should.eql([]);
+  });
+
+  it('should drop a channel pattern when its last subscription is removed, but keep it on emitters', function () {
+    const channel = new Channel('drop-empty');
+    channel.subscribe('q.*', () => {}).unsubscribe();
+    channel._subscriptions.should.not.have.property('q.*');
+
+    const emitter = new Emitter();
+    emitter.on('q.*', () => {}).unsubscribe();
+    emitter._subscriptions['q.*'].should.eql([]);
+  });
+
+  it('should move a re-added channel pattern after the existing ones', function () {
+    const channel = new Channel('re-add');
+    const calls = [];
+    const first = channel.subscribe('q.*', () => calls.push('star'));
+    channel.subscribe('#', () => calls.push('all'));
+    first.unsubscribe();
+    channel.subscribe('q.*', () => calls.push('star again'));
+    channel.publish('q.b', {}, { resolverNoCache: true }).should.equal(2);
+    calls.should.eql(['all', 'star again']);
+  });
+});
+
+describe('Subscription compatibility', function () {
+  it('should replace the callback with subscribe, as postal did', function () {
+    const channel = new Channel('swap');
+    const calls = [];
+    const subscription = channel.subscribe('q.t', () => calls.push('old'));
+    subscription.subscribe(() => calls.push('new')).should.equal(subscription);
+    channel.publish('q.t', {});
+    calls.should.eql(['new']);
+  });
+
+  it('should expose the channel name on channel subscriptions and the emitter on emitter ones', function () {
+    new Channel('named').subscribe('q.t', () => {}).channel.should.equal('named');
+    const emitter = new Emitter();
+    emitter.on('t', () => {}).emitter.should.equal(emitter);
+  });
+});
+
 describe('Subscription timing', function () {
   // these follow lodash's debounce/throttle exactly, as monologue and postal did
   let clock;

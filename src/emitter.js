@@ -3,18 +3,32 @@ const { matches } = require('./topics');
 
 // Topic-based pub/sub with wildcard subscriptions (see topics.js), replacing node-monologue
 // (events on the broker, topology, state machines and ack batches) and postal (message handler
-// dispatch and the ack signal).
+// dispatch and the ack signal). Delivery order and caching reproduce what each library did:
 //
-// Subscriptions are kept per instance in `_subscriptions`, keyed by pattern. Matching
-// subscriptions are invoked grouped by pattern (in the order each pattern was first subscribed),
-// then in subscription order. A subscription removed while an event is being delivered is not
-// invoked for that event; one added during delivery is first invoked for the next event.
+// - The first time a topic is delivered, matching subscriptions run grouped by pattern (in the
+//   order each pattern was first subscribed), then in subscription order, and that list is cached
+//   for the topic. Later deliveries of the topic use the cached list, to which new matching
+//   subscriptions are appended in the order they are made.
+// - Emitters (monologue) always cache, even when nothing matched yet. Channels (postal) cache once
+//   a subscription matches, and not at all for deliveries with the `resolverNoCache` header, which
+//   the `noCacheKeys` queue option sets to stop the cache growing with every distinct topic.
+// - A subscription removed while an event is delivered is not invoked for that event.
+// - Channels also drop a pattern's entry when its last subscription is removed, as postal did.
 
 const methods = {
   on (topic, callback) {
     const subscriptions = this._subscriptions || (this._subscriptions = {});
     const subscription = new Subscription(topic, callback, this);
     (subscriptions[topic] || (subscriptions[topic] = [])).push(subscription);
+    const cache = this._cache;
+    if (cache) {
+      Object.keys(cache).forEach(function (cachedTopic) {
+        if (matches(topic, cachedTopic)) {
+          cache[cachedTopic].push(subscription);
+          subscription.cacheKeys.push(cachedTopic);
+        }
+      });
+    }
     return subscription;
   },
 
@@ -31,7 +45,7 @@ const methods = {
     const subscriptions = this._subscriptions || {};
     const remove = (predicate) => {
       Object.keys(subscriptions).forEach((pattern) => {
-        subscriptions[pattern].slice().forEach((subscription) => {
+        (subscriptions[pattern] || []).slice().forEach((subscription) => {
           if (predicate(subscription, pattern)) {
             this._removeSubscription(subscription);
           }
@@ -56,36 +70,67 @@ const methods = {
 
   // Delivers `data` to every matching subscription and returns how many callbacks were invoked.
   emit (topic, data) {
-    return this._deliver(topic, data, { topic, timeStamp: new Date(), data });
+    return this._deliver(topic, data, { topic, timeStamp: new Date(), data }, true);
   },
 
-  _deliver (topic, data, envelope) {
-    const subscriptions = this._subscriptions;
-    if (!subscriptions) {
-      return 0;
-    }
+  _deliver (topic, data, envelope, cacheable) {
+    const cache = this._cache || (this._cache = {});
     let invoked = 0;
-    Object.keys(subscriptions).forEach(function (pattern) {
-      if (matches(pattern, topic)) {
-        subscriptions[pattern].slice().forEach(function (subscription) {
-          if (subscription.invoke(data, envelope)) {
-            invoked += 1;
-          }
-        });
+    const invoke = function (subscription) {
+      if (subscription.invoke(data, envelope)) {
+        invoked += 1;
       }
+    };
+    const cached = cache[topic];
+    if (cached) {
+      cached.slice().forEach(invoke);
+      return invoked;
+    }
+    if (cacheable && this._cacheUnmatchedTopics) {
+      cache[topic] = [];
+    }
+    const subscriptions = this._subscriptions || {};
+    Object.keys(subscriptions).forEach(function (pattern) {
+      (subscriptions[pattern] || []).slice().forEach(function (subscription) {
+        if (!matches(subscription.topic, topic)) {
+          return;
+        }
+        if (cacheable && subscription.cacheKeys.indexOf(topic) === -1) {
+          (cache[topic] || (cache[topic] = [])).push(subscription);
+          subscription.cacheKeys.push(topic);
+        }
+        invoke(subscription);
+      });
     });
     return invoked;
   },
 
   _removeSubscription (subscription) {
     subscription.inactive = true;
-    const list = this._subscriptions && this._subscriptions[subscription.topic];
+    const subscriptions = this._subscriptions;
+    const list = subscriptions && subscriptions[subscription.topic];
     if (list) {
       const index = list.indexOf(subscription);
       if (index >= 0) {
         list.splice(index, 1);
       }
+      if (list.length === 0 && this._dropEmptyPatterns) {
+        delete subscriptions[subscription.topic];
+      }
     }
+    const cache = this._cache || {};
+    subscription.cacheKeys.splice(0).forEach(function (cachedTopic) {
+      const cached = cache[cachedTopic];
+      if (cached) {
+        const index = cached.indexOf(subscription);
+        if (index >= 0) {
+          cached.splice(index, 1);
+        }
+        if (cached.length === 0) {
+          delete cache[cachedTopic];
+        }
+      }
+    });
   }
 };
 
@@ -99,6 +144,10 @@ function mixInto (target) {
       configurable: true
     });
   });
+  // monologue semantics: cache every delivered topic, even before anything matches it
+  if (!Object.prototype.hasOwnProperty.call(target.prototype, '_cacheUnmatchedTopics')) {
+    target.prototype._cacheUnmatchedTopics = true;
+  }
   return target;
 }
 
@@ -114,15 +163,19 @@ class Channel {
   }
 
   publish (topic, data, headers) {
+    headers = headers || {};
     return this._deliver(topic, data, {
       channel: this.channel,
       topic,
       data,
-      headers: headers || {},
+      headers,
       timeStamp: new Date()
-    });
+    }, !headers.resolverNoCache);
   }
 }
+// postal semantics: only cache topics once something matches, and drop empty pattern entries
+Channel.prototype._cacheUnmatchedTopics = false;
+Channel.prototype._dropEmptyPatterns = true;
 mixInto(Channel);
 // postal honored `debounce(ms, immediate)`; monologue did not (see Subscription#debounce)
 Channel.prototype.supportsImmediateDebounce = true;

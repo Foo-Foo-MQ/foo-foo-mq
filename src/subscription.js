@@ -30,8 +30,22 @@ class Subscription {
     this.callback = callback;
     this.pipeline = [];
     this.inactive = false;
+    // topics whose delivery cache includes this subscription (see emitter.js)
+    this.cacheKeys = [];
     this._context = undefined;
     this._owner = owner;
+    // like postal's subscriptions on a channel, and monologue's on an emitter
+    if (owner && typeof owner.channel === 'string') {
+      this.channel = owner.channel;
+    } else {
+      this.emitter = owner;
+    }
+  }
+
+  // Replaces the callback (postal compatibility).
+  subscribe (callback) {
+    this.callback = callback;
+    return this;
   }
 
   // Runs the pipeline and callback. Returns whether the callback was invoked synchronously.
