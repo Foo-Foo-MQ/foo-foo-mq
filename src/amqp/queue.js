@@ -284,6 +284,18 @@ function purgeQueue (channel, connectionName, options, messages) {
   });
 }
 
+function getStats (channel, options) {
+  const name = options.uniqueName || options.name;
+  return channel.checkQueue(name)
+    .then(function (q) {
+      return {
+        queue: q.queue,
+        messageCount: q.messageCount,
+        consumerCount: q.consumerCount
+      };
+    });
+}
+
 function purge (channel, connectionName, options, messages, definer) {
   log.info(`Checking queue length on '${options.name}' on '${connectionName}' before purging`);
   return definer()
@@ -493,6 +505,7 @@ module.exports = function (options, topology, serializers) {
         define: definer,
         finalize: finalize.bind(undefined, channel, messages),
         getMessageCount: getCount.bind(undefined, messages),
+        getStats: getStats.bind(undefined, channel, options),
         purge: purge.bind(undefined, channel, topology.connection.name, options, messages, definer),
         release: release.bind(undefined, channel, options, messages),
         subscribe: subscriber,
