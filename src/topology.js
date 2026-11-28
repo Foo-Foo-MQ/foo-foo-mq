@@ -1,6 +1,7 @@
 const Monologue = require('node-monologue');
 const log = require('./log')('rabbot.topology');
 const info = require('./info');
+const { getSerializer } = require('./amqp/serializers');
 let Exchange, Queue;
 let replyId;
 
@@ -302,7 +303,7 @@ Topology.prototype.getUniqueName = function (options) {
 Topology.prototype.handleReturned = function (raw) {
   raw.type = isEmpty(raw.properties.type) ? raw.fields.routingKey : raw.properties.type;
   const contentType = raw.properties.contentType || 'application/octet-stream';
-  const serializer = this.serializers[contentType];
+  const serializer = getSerializer(this.serializers, contentType);
   if (!serializer) {
     log.error("Could not deserialize message id %s, connection '%s' - no serializer defined",
       raw.properties.messageId, this.connection.name);

@@ -311,9 +311,12 @@ rabbit.addSerializer( "application/yaml", {
 } );
 ```
 
+Serializers are looked up by exact content type first, then by the bare media type (parameters removed, lowercased),
+so `application/json; charset=UTF-8` falls back to the `application/json` serializer.
+
 ## Failed Serialization
 
-Failed serialization is rejected without requeueing.
+Failed serialization, including messages whose content type has no matching serializer, is rejected without requeueing.
 If you want to catch this, you must:
 
  * assign a deadletter exchange (DLX) to your queues
