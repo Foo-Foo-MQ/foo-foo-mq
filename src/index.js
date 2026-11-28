@@ -2,7 +2,7 @@ const Monologue = require('node-monologue');
 const connectionFn = require('./connectionFsm.js');
 const topologyFn = require('./topology.js');
 const postal = require('postal');
-const uuid = require('uuid');
+const { randomUUID } = require('crypto');
 const dispatch = postal.channel('rabbit.dispatch');
 const responses = require('./responses');
 const signal = postal.channel('rabbit.ack');
@@ -429,7 +429,7 @@ Broker.prototype.getQueueStats = function (queueName, connectionName = DEFAULT) 
 };
 
 Broker.prototype.request = function (exchangeName, options = {}, notify, connectionName = DEFAULT) {
-  const requestId = uuid.v1();
+  const requestId = randomUUID();
   options.messageId = requestId;
   options.connectionName = options.connectionName || connectionName;
 
