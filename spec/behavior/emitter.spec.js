@@ -185,6 +185,14 @@ describe('Emitter', function () {
       [1, 1, { a: 1 }, { a: 1 }, 1].forEach((n) => emitter.emit('t', n));
       seen.should.eql([1, { a: 1 }, 1]);
     });
+
+    it('should skip consecutive repeated strings and arrays with distinctUntilChanged', function () {
+      const emitter = new Emitter();
+      const seen = [];
+      emitter.on('t', (data) => seen.push(data)).distinctUntilChanged();
+      ['a', 'a', 'b', 'a', [1, 2], [1, 2], [2, 1], 'b'].forEach((data) => emitter.emit('t', data));
+      seen.should.eql(['a', 'b', 'a', [1, 2], [2, 1], 'b']);
+    });
   });
 
   describe('when a subscription is deferred', function () {
@@ -416,5 +424,44 @@ describe('Channel', function () {
     received.envelope.should.include({ channel: 'test-channel', topic: 'q.x' });
     received.envelope.headers.should.eql({ resolverNoCache: true });
     received.envelope.timeStamp.should.be.an.instanceOf(Date);
+  });
+});
+
+describe('Channel delivery while handlers change', function () {
+  // channels drop a pattern once its last handler is removed, so removing a later pattern's only
+  // handler mid-delivery must not break the delivery in progress
+  [['the first delivery of a topic', false], ['a noCacheKeys delivery', true]].forEach(([when, resolverNoCache]) => {
+    it(`should skip a pattern whose only handler was removed during ${when}`, function () {
+      const channel = new Channel('mid-delivery');
+      const calls = [];
+      let only = null;
+      channel.subscribe('a.*', () => {
+        calls.push('a.*');
+        only.unsubscribe();
+      });
+      only = channel.subscribe('#', () => calls.push('#'));
+      channel.publish('a.b', {}, { resolverNoCache }).should.equal(1);
+      calls.should.eql(['a.*']);
+      channel._subscriptions.should.not.have.property('#');
+    });
+  });
+
+  it('should skip handlers removed with off() during a cached delivery', function () {
+    const channel = new Channel('mid-delivery-off');
+    const calls = [];
+    let removing = false;
+    channel.subscribe('a.*', () => {
+      calls.push('a.*');
+      if (removing) {
+        channel.off('#');
+      }
+    });
+    channel.subscribe('#', () => calls.push('#'));
+    channel.publish('a.b', {}).should.equal(2);
+    removing = true;
+    calls.length = 0;
+    channel.publish('a.b', {}).should.equal(1);
+    calls.should.eql(['a.*']);
+    channel._cache['a.b'].should.have.lengthOf(1);
   });
 });
