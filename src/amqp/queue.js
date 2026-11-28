@@ -5,6 +5,7 @@ const responses = postal.channel('rabbit.responses');
 const info = require('../info');
 const log = require('../log')('rabbot.queue');
 const format = require('util').format;
+const { getSerializer } = require('./serializers');
 const topLog = require('../log')('rabbot.topology');
 const unhandledLog = require('../log')('rabbot.unhandled');
 const noOp = function () {};
@@ -152,7 +153,7 @@ function getReply (channel, serializers, raw, replyQueue, connectionName) {
     const defaultReplyType = raw.type + '.reply';
     const replyType = options ? (options.replyType || defaultReplyType) : defaultReplyType;
     const contentType = getContentType(reply, options);
-    const serializer = serializers[contentType];
+    const serializer = getSerializer(serializers, contentType);
     if (!serializer) {
       const message = format('Failed to publish message with contentType %s - no serializer defined', contentType);
       log.error(message);
@@ -399,7 +400,7 @@ function subscribe (channelName, channel, topology, serializers, messages, optio
     }
     let topic = parts.join('.');
     const contentType = raw.properties.contentType || 'application/octet-stream';
-    const serializer = serializers[contentType];
+    const serializer = getSerializer(serializers, contentType);
     const track = () => {
       if (shouldAck && shouldBatch) {
         messages.addMessage(ops);

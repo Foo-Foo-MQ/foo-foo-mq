@@ -36,6 +36,8 @@ Out of the box, it really only supports 3 types of serialization:
 
 You can register your own serializers using `addSerializer` but make sure to do so on both the sending and receiving side of the message.
 
+Content types are matched case-insensitively and may include parameters, so a message with a content type of `application/json; charset=UTF-8` (common from other AMQP clients) uses the `application/json` serializer. A serializer registered for the full content type, parameters included, takes precedence over the one for the bare media type.
+
 ## `rabbit.publish( exchangeName, options, [connectionName] )`
 
 Things to remember when publishing a message:

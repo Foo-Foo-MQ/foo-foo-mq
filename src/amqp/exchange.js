@@ -3,6 +3,7 @@ const info = require('../info');
 const exLog = require('../log.js')('rabbot.exchange');
 const topLog = require('../log.js')('rabbot.topology');
 const format = require('util').format;
+const { getSerializer } = require('./serializers');
 
 /* log
   * `rabbot.exchange`
@@ -69,7 +70,7 @@ function publish (channel, options, topology, log, serializers, message) {
   };
   message.headers = Object.assign(baseHeaders, message.headers);
   const contentType = getContentType(message);
-  const serializer = serializers[contentType];
+  const serializer = getSerializer(serializers, contentType);
   if (!serializer) {
     const errMessage = format("Failed to publish message with contentType '%s' - no serializer defined", contentType);
     exLog.error(errMessage);
