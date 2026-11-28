@@ -42,6 +42,10 @@ declare namespace Broker {
     queueName: string,
     connectionName?: string
   ): Promise<number>;
+  export function getQueueStats(
+    queueName: string,
+    connectionName?: string
+  ): Promise<QueueStats>;
 
   // Publishing
   export function publish<MessageBodyType>(
@@ -249,6 +253,13 @@ declare namespace Broker {
     channelName: string;
     context: string;
     error: Error;
+  }
+
+  export interface QueueStats {
+    queue: string;
+    /** number of messages ready for delivery; excludes delivered but unacknowledged messages */
+    messageCount: number;
+    consumerCount: number;
   }
 
   export interface BindingOptions {

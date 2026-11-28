@@ -206,6 +206,27 @@ Anytime lots of operations are taking place against an amqp channel,
 there are opportunities for unexpected behaviors in terms of message arrival or even channel loss.
 It's important to understand the context you're in when calling `purgeQueue` and I recommend limiting its application.
 
+## `rabbit.getQueueStats( queueName, [connectionName] )`
+
+Returns a promise that resolves to the current stats for a queue that has been defined via `configure` or `addQueue`:
+
+```javascript
+const { queue, messageCount, consumerCount } = await rabbit.getQueueStats('my-queue');
+```
+
+| property | description |
+|--:|:--|
+| **queue** | name of the queue on the broker (including any `unique` suffix) |
+| **messageCount** | number of messages **ready** for delivery |
+| **consumerCount** | number of consumers subscribed to the queue |
+
+> Note: `messageCount` only includes messages waiting to be delivered.
+> Messages that have been delivered to a consumer but not yet acknowledged are not counted,
+> so a busy queue with a high prefetch `limit` may report fewer messages than you expect.
+
+This performs a passive queue declare against the broker, so it is cheap enough to poll periodically (e.g. to apply back pressure).
+The promise rejects if the queue has not been defined on the connection.
+
 ## Channel Prefetch Limits
 
 foo-foo-mq mostly hides the notion of a channel behind the scenes,

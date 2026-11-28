@@ -446,6 +446,21 @@ Broker.prototype.purgeQueue = function (queueName, connectionName = DEFAULT) {
     });
 };
 
+Broker.prototype.getQueueStats = function (queueName, connectionName = DEFAULT) {
+  if (!this.connections[connectionName]) {
+    return Promise.reject(new Error(`Queue stats failed - no connection ${connectionName} has been configured`));
+  }
+  return this.connections[connectionName].promise
+    .then(() => {
+      const queue = this.getQueue(queueName, connectionName);
+      if (queue) {
+        return queue.getStats();
+      } else {
+        return Promise.reject(new Error(`Queue stats failed - no queue ${queueName} on connection ${connectionName} is defined`));
+      }
+    });
+};
+
 Broker.prototype.request = function (exchangeName, options = {}, notify, connectionName = DEFAULT) {
   const requestId = uuid.v1();
   options.messageId = requestId;

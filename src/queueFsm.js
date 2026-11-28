@@ -156,6 +156,14 @@ const Factory = function (options, connection, topology, serializers, queueFn) {
       return deferred.promise;
     },
 
+    getStats: function () {
+      // the channel defers operations until it is acquired and rejects them
+      // once released, so stats can be requested in any state once the
+      // underlying queue has been created
+      const getStats = () => this.lastQueue.getStats();
+      return this.lastQueue ? getStats() : this.check().then(getStats);
+    },
+
     purge: function () {
       return new Promise(function (resolve, reject) {
         let _handlers = null;
