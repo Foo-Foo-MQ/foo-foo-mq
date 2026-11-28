@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [10.1.0](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v10.0.0...v10.1.0) (2026-11-28)
+
+
+### Features
+
+* **connectionFsm.js:** emit channel.failed when a channel fails on an open connection ([#67](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/67)) ([ffb14c9](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/ffb14c9150725f1a38e52bb3cc078fe7f4dc20e9)), closes [#16](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/16) [#53](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/53)
+* **index.js:** add getQueueStats to report queue message and consumer counts ([#68](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/68)) ([488953f](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/488953ff640a790ffda761f0be012e379887f3ba)), closes [#41](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/41)
+* **package.json:** add support for Node 26 ([#73](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/73)) ([566ac7b](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/566ac7bcec461f2cfc9acef3532225265a1f9037))
+
+
+### Bug Fixes
+
+* **connection.js:** allow connection options to be used alongside uri ([#65](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/65)) ([2054ff0](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/2054ff0cd41d19ba55fc040c05465ed5b128119b)), closes [#61](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/61)
+* **index.d.ts:** add missing documented options to ExchangeOptions ([#66](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/66)) ([5ddc851](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/5ddc851812ed8bddc998a1307546e927141eed7f)), closes [#60](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/60)
+* **iomonad.js:** only reset retry backoff after a resource stays healthy ([#71](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/71)) ([7943fcf](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/7943fcf1782a220e0cedce3b2e25dd78e5bb65ba))
+* **queueFsm.js:** restore subscription after a queue channel fails ([#69](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/69)) ([2e459e2](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/2e459e2e0ba0f904ce442f9f98d3a7cb2aaf3f0c)), closes [#16](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/16) [#53](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/53)
+
 ## [10.0.0](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v9.2.0...v10.0.0) (2026-06-01)
 
 
