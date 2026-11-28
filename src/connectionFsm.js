@@ -389,6 +389,12 @@ const Connection = function (options, connectionFn, channelFn) {
               this.emit('unreachable');
             });
         },
+        close: function (deferred) {
+          // the underlying connection was already released on entering unreachable,
+          // so there is nothing left to tear down
+          deferred.resolve();
+          this.transition('closed');
+        },
         connect: function () {
           this.consecutiveFailures = 0;
           this.transition('connecting');

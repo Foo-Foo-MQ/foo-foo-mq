@@ -97,4 +97,27 @@ describe('Bad Connection', function () {
       return rabbit.close('silly2', true);
     });
   });
+
+  describe('when closing a connection that has become unreachable', function () {
+    const name = 'unreachableClose';
+    let closed = false;
+    before(function () {
+      rabbit.once(`${name}.connection.closed`, () => { closed = true; });
+      return rabbit.configure({
+        connection: { name, host: '127.0.0.1', port: 1, retryLimit: 1, timeout: 100 }
+      }).should.be.rejectedWith('connection unreachable');
+    });
+
+    it('should be unreachable', function () {
+      rabbit.connections[name].connection.state.should.equal('unreachable');
+    });
+
+    it('should resolve close instead of hanging', function () {
+      return rabbit.close(name, true)
+        .then(() => {
+          rabbit.connections[name].connection.state.should.equal('closed');
+          closed.should.equal(true);
+        });
+    });
+  });
 });
