@@ -1,21 +1,29 @@
 require('../setup.js');
 const { matches } = require('../../src/topics');
-const { mixInto } = require('../../src/emitter');
+const { Channel, mixInto } = require('../../src/emitter');
+const Subscription = require('../../src/subscription');
 
 /*
   Compatibility with the libraries src/emitter.js replaced (#86, #92).
 
-  The emitter, subscriptions and topic matching were verified against the originals in two ways:
+  The emitter, subscriptions and topic matching were verified against the originals in three ways:
   - node-monologue's own spec suite (https://github.com/Foo-Foo-MQ/node-monologue/tree/main/spec)
     was run against src/emitter.js through a thin Monologue-shaped shim. Every scenario passes
     except those asserting monologue internals foo-foo-mq does not expose: the resolver's
     per-topic match cache and purge(), and riveter's static extend/inherits helpers.
+  - postal 2.0.6's own spec suite (https://github.com/postaljs/postal.js/tree/v2.0.6/spec) was run
+    against src/emitter.js's Channel through a thin postal-shaped shim. Every scenario within what
+    foo-foo-mq uses from postal passes, including postal's subscriber cache tests. Excluded: the
+    resolver's match cache and autoCompactResolver, `skipped` counts (foo-foo-mq only reads
+    `activated`), the SubscriptionDefinition constructor's argument checks, and postal-global
+    utilities (wiretaps, system messages, getSubscribersFor, unsubscribeFor, reset, noConflict).
   - node-monologue 2.0.0 and postal 2.0.6 were run side by side with src/emitter.js on the same
     inputs: topic matching, emitter and dispatch scenarios (ordering, caching, envelopes, off(),
     pipeline and timing operators, handled counts).
 
-  The scenarios below are ported from node-monologue's spec suite where spec/behavior/emitter.spec.js
-  did not already cover them, so they keep being checked without the original libraries.
+  The scenarios below are ported from those spec suites where spec/behavior/emitter.spec.js did not
+  already cover them, so they keep being checked without the original libraries. postal's 44 topic
+  matching cases are the same as node-monologue's, so they appear once.
 */
 
 function Emitter () {}
@@ -248,6 +256,97 @@ describe('Emitter compatibility with node-monologue', function () {
         clock.tick(1);
         seen.should.eql([1]);
       });
+    });
+  });
+});
+
+describe('Channel compatibility with postal', function () {
+  describe('handled counts (postal publishing.spec.js)', function () {
+    it('should count only the handlers that ran, leaving out ones a constraint filtered', function () {
+      // a message whose only matching handler is filtered out counts as unhandled
+      const channel = new Channel('rose');
+      const counts = { A: 0, B: 0, C: 0, D: 0 };
+      channel.subscribe('bad.wolf', () => counts.A++);
+      channel.subscribe('*.wolf', () => counts.B++);
+      channel.subscribe('bad.*', () => counts.C++);
+      channel.subscribe('#', () => counts.D++).constraint((x) => [1, 2, 4].includes(x.series));
+      const activated = [
+        ['bad.wolf', { ep: 1, series: 1 }],
+        ['sonic.wolf', { ep: 2, series: 2 }],
+        ['bad.sushi', { ep: 3, series: 3 }],
+        ['good.doctor', { ep: 4, series: 4 }]
+      ].map(([topic, data]) => channel.publish(topic, data));
+      counts.should.eql({ A: 1, B: 2, C: 2, D: 3 });
+      activated.should.eql([4, 2, 1, 1]);
+    });
+  });
+
+  describe('subscriber cache (postal publishing.spec.js and subscriptions.spec.js)', function () {
+    it('should cache a published topic\'s subscribers', function () {
+      const channel = new Channel('Doctor');
+      const subscription = channel.subscribe('Dont.Blink', () => {});
+      should.not.exist(channel._cache && channel._cache['Dont.Blink']);
+      channel.publish('Dont.Blink', {});
+      channel._cache['Dont.Blink'].should.eql([subscription]);
+    });
+
+    it('should not cache a topic published with resolverNoCache set', function () {
+      const channel = new Channel('no-cache');
+      channel.subscribe('run.you.clever.*', () => {});
+      channel.publish('run.you.clever.boy', {}, { resolverNoCache: true });
+      should.not.exist(channel._cache['run.you.clever.boy']);
+    });
+
+    it('should cache a topic published with resolverNoCache explicitly false', function () {
+      const channel = new Channel('cache');
+      channel.subscribe('run.you.clever.*', () => {});
+      channel.publish('run.you.clever.boy', {}, { resolverNoCache: false });
+      channel._cache['run.you.clever.boy'].should.have.lengthOf(1);
+    });
+
+    it('should add new subscribers to the cache and deliver to them', function () {
+      const channel = new Channel('lookup');
+      const calls = { A: 0, B: 0 };
+      channel.subscribe('Some.Topic', () => calls.A++);
+      channel.publish('Some.Topic', 'hai');
+      channel._cache['Some.Topic'].should.have.lengthOf(1);
+      channel.subscribe('Some.Topic', () => calls.B++);
+      channel._cache['Some.Topic'].should.have.lengthOf(2);
+      channel.publish('Some.Topic', 'hai');
+      calls.should.eql({ A: 2, B: 1 });
+    });
+  });
+});
+
+describe('Deprecated subscription methods (node-monologue and postal)', function () {
+  // both libraries kept these aliases, with a warning, for their pre-1.0 method names
+  const aliases = {
+    withConstraint: ['constraint', () => true],
+    withConstraints: ['constraints', [() => true]],
+    withContext: ['context', { name: 'ctx' }],
+    withDebounce: ['debounce', 10],
+    withDelay: ['delay', 10],
+    withThrottle: ['throttle', 10]
+  };
+  let warn;
+  beforeEach(function () {
+    warn = console.warn;
+  });
+  afterEach(function () {
+    console.warn = warn;
+    sinon.restore();
+  });
+
+  Object.keys(aliases).forEach((alias) => {
+    const [method, argument] = aliases[alias];
+    it(`should forward ${alias} to ${method} with a deprecation warning`, function () {
+      const warnings = [];
+      console.warn = (message) => warnings.push(message);
+      const target = sinon.spy(Subscription.prototype, method);
+      const subscription = new Channel('aliases').subscribe('t', () => {});
+      subscription[alias](argument).should.equal(subscription);
+      target.calledOnceWithExactly(argument).should.equal(true);
+      warnings.should.eql([`Warning, the ${alias} method has been deprecated. Please use ${method} instead.`]);
     });
   });
 });
