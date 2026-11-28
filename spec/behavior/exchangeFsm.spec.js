@@ -295,4 +295,41 @@ describe('Exchange FSM', function () {
       channelMock.restore();
     });
   });
+
+  describe('when the channel closes while a publish awaits confirmation', function () {
+    let connection, topology, exchange, ex, channelMock, result;
+
+    before(function (done) {
+      const options = { name: 'test-closed', type: 'test' };
+      connection = emitter();
+      connection.addExchange = noop;
+      connection.name = 'test-connection';
+      topology = emitter();
+
+      ex = exchangeFn(options);
+      channelMock = ex.mock;
+      channelMock.expects('define').once().returns(Promise.resolve());
+      // the broker never confirms this publish
+      channelMock.expects('publish').once().returns(new Promise(noop));
+
+      exchange = exchangeFsm(options, connection, topology, {}, ex.factory);
+      exchange.once('defined', function () {
+        exchange.publish({})
+          .then(() => { result = 'resolved'; }, (err) => { result = err; })
+          .then(() => done());
+        ex.factory().then((e) => e.channel.raise('closed'));
+      });
+    });
+
+    it('should reject the publish with an error', function () {
+      result.should.be.an.instanceOf(Error);
+      result.message.should.equal("Exchange 'test-closed' on connection 'test-connection' was closed before the publish was confirmed");
+    });
+
+    after(function () {
+      connection.reset();
+      topology.reset();
+      channelMock.restore();
+    });
+  });
 });
