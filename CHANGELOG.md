@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [10.1.2](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v10.1.1...v10.1.2) (2026-11-28)
+
+
+### Bug Fixes
+
+* **responses.js:** match replies to requests in constant time ([#82](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/82)) ([0bbb922](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/0bbb9220bef61627d0fd10effc441c044300a609)), closes [#24](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/24)
+
 ### [10.1.1](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v10.1.0...v10.1.1) (2026-11-28)
 
 
