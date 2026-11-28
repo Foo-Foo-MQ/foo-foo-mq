@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [11.0.0](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v10.1.3...v11.0.0) (2026-11-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* **package.json:** Node 20 is no longer supported. foo-foo-mq now requires Node 22 or later.
+
+### Features
+
+* **package.json:** drop support for Node 20 and upgrade test tooling ([#84](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/84)) ([e29756e](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/e29756e499d9d22ce87133d63431ca36aefe46d2))
+
 ### [10.1.3](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v10.1.2...v10.1.3) (2026-11-28)
 
 
