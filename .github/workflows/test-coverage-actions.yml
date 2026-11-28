@@ -25,7 +25,23 @@ jobs:
       - run: ls -lha ${{ github.workspace }}
       - run: npm run run-container
       - run: npm ci
-      - run: sleep 5
+      # Wait until RabbitMQ has finished booting instead of for a fixed time: integration specs
+      # that reach the broker while it is still starting up time out. The checks run as the
+      # rabbitmq user because, run as root, the Erlang CLI can create the broker's .erlang.cookie
+      # with root-only permissions before the server does, and the server then fails to start.
+      - name: Wait for RabbitMQ
+        run: |
+          for i in $(seq 1 60); do
+            if docker exec -u rabbitmq foofoomq rabbitmq-diagnostics -q check_running >/dev/null 2>&1 &&
+               docker exec -u rabbitmq foofoomq rabbitmq-diagnostics -q check_port_connectivity >/dev/null 2>&1; then
+              echo "RabbitMQ is ready after ${SECONDS}s"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "RabbitMQ did not become ready in time"
+          docker logs foofoomq
+          exit 1
       - run: npm run ci-coverage
       # each matrix job uploads as one part of a parallel build; the build is
       # closed by the `coverage` job once every node version has reported
