@@ -140,6 +140,33 @@ rabbit.on('channel.failed', ({ connectionName, channelName, error }) => {
 > !IMPORTANT! - foo-foo-mq handles connectivity for you.
 > Modifying the connection directly isn't supported, *just don't*.
 
+## Channels
+
+foo-foo-mq opens one AMQP channel per queue and per exchange on a connection, plus a few of its own:
+
+| channel | when it is opened |
+|--:|:--|
+| one per **exchange** | for each exchange you define |
+| one per **queue** | for each queue you define |
+| default exchange (`''`) | always, so messages can be published directly to a queue by name |
+| reply queue | unless `replyQueue: false`, for `request` / `reply` |
+| control | when there are bindings to create or exchanges/queues to delete |
+
+For example, one queue, one exchange and a binding between them use 5 channels with the default settings.
+
+Giving every queue and exchange its own channel is deliberate:
+
+ * a queue's `limit` (prefetch) is set per channel, so queues sharing a channel couldn't have independent limits
+ * exchanges with and without publisher confirms (`noConfirm`) need different kinds of channel
+ * a channel-level error from the broker closes only that channel (see [Channel Failures](#channel-failures)), so one queue or exchange failing doesn't take down the others
+
+Channels are lightweight in RabbitMQ, so a few per connection is normal. To keep the count down:
+
+ * set `replyQueue: false` on connections that don't use `request` / `reply`
+ * run publish-only and subscribe-only processes separately, so each only opens channels for what it uses
+
+The maximum number of channels per connection (`channel_max`, 2047 by default) is negotiated with the broker; it is a limit, not a number of channels foo-foo-mq opens.
+
 ## Managing Connections - Retry, Close and Shutdown
 
 These methods should not see regular use inside of a typical long-running service
