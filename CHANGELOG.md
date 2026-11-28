@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [10.1.1](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v10.1.0...v10.1.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **connectionFsm.js:** resolve close on a connection that has become unreachable ([#74](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/74)) ([f652d52](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/f652d52cccb5d78c69ad0cf9ae799d7cedd6dcd1))
+* **connectionFsm.js:** stop close and shutdown hanging after a reconnect ([#79](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/79)) ([ea262f8](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/ea262f84eeece15421b85459bbb6371da09a1636))
+* **exchange.js:** reject publishes with errors when the connection is lost ([#80](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/80)) ([a4684da](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/a4684da375fc15b28bb2fc1bf53e52b21c2bb5c9)), closes [#25](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/25) [#25](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/25)
+* **serializers.js:** match content types with parameters or different case ([#77](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/77)) ([1c6586f](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/1c6586f683ddbb323064bbe6bb60e30b14baaf56)), closes [#38](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/38)
+
 ## [10.1.0](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v10.0.0...v10.1.0) (2026-11-28)
 
 
