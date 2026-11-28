@@ -47,7 +47,7 @@ module.exports = function (options, type, factory, target, close) {
     initialState: 'acquiring',
     item: undefined,
     name: options.name,
-    waitInterval: 0,
+    waitInterval: options.waitMin || 0,
     waitMin: options.waitMin || 0,
     waitMax: options.waitMax || 5000,
     waitIncrement: options.waitIncrement || 100,
@@ -63,6 +63,25 @@ module.exports = function (options, type, factory, target, close) {
           this._onAcquisitionError.bind(this)
         );
     },
+    _clearBackoffReset: function () {
+      if (this.backoffReset) {
+        clearTimeout(this.backoffReset);
+        this.backoffReset = null;
+      }
+    },
+    _scheduleBackoffReset: function () {
+      // the retry backoff is only reset once the resource has stayed acquired for waitMax;
+      // resetting it as soon as the resource opens would let a failure that happens right
+      // after acquisition (e.g. a queue redeclare rejected by the broker) retry in a tight loop
+      this._clearBackoffReset();
+      this.backoffReset = setTimeout(function () {
+        this.backoffReset = null;
+        this.waitInterval = this.waitMin;
+      }.bind(this), this.waitMax);
+      if (this.backoffReset.unref) {
+        this.backoffReset.unref();
+      }
+    },
     _clearEventHandlers: function () {
       if (this.item) {
         this.item.removeAllListeners('blocked');
@@ -77,7 +96,7 @@ module.exports = function (options, type, factory, target, close) {
     },
     _onAcquisition: function (instance) {
       this.item = instance;
-      this.waitInterval = this.waitMin;
+      this._scheduleBackoffReset();
       log.debug(`Acquired ${type} '${this.name}' successfully`);
       // amqplib primitives emit close and error events
       this.item.on('return', function (raw) {
@@ -256,6 +275,7 @@ module.exports = function (options, type, factory, target, close) {
       },
       closed: {
         _onEnter: function () {
+          this._clearBackoffReset();
           if (this.retry) {
             clearTimeout(this.retry);
           }
@@ -280,6 +300,7 @@ module.exports = function (options, type, factory, target, close) {
       },
       failed: {
         _onEnter: function () {
+          this._clearBackoffReset();
           this.retry = setTimeout(function () {
             if ((this.waitInterval + this.waitIncrement) < this.waitMax) {
               this.waitInterval += this.waitIncrement;
@@ -322,6 +343,7 @@ module.exports = function (options, type, factory, target, close) {
       },
       released: {
         _onEnter: function () {
+          this._clearBackoffReset();
           this._finalize();
           this.emit('released', this.id);
         },

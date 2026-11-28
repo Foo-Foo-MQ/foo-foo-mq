@@ -460,4 +460,87 @@ describe('IO Monad', function () {
       releasedHandle.off();
     });
   });
+
+  describe('when an acquired resource keeps failing right after acquisition', function () {
+    let resource;
+    let acquisitions = 0;
+    let acquiredHandle;
+    before(function (done) {
+      const factory = function () {
+        return Promise.resolve(new Resource());
+      };
+
+      resource = new Monad({ name: 'test', waitIncrement: 100, waitMax: 1000 }, 'resource', factory, Resource, (x) => {
+        x.close();
+        x.emit('released');
+      });
+
+      acquiredHandle = resource.on('acquired', function () {
+        acquisitions++;
+        const item = resource.item;
+        process.nextTick(() => item.emit('error', new Error('rejected right after acquisition')));
+      });
+
+      setTimeout(function () {
+        resource.once('released', function () {
+          done();
+        });
+        resource.release();
+      }, 700);
+    });
+
+    it('should back off between retries instead of retrying in a tight loop', function () {
+      // retries wait 0, 100, 200, 300ms ... so only a handful fit in 700ms;
+      // without backoff this would be hundreds of acquisitions
+      acquisitions.should.be.within(3, 6);
+    });
+
+    after(function () {
+      acquiredHandle.off();
+    });
+  });
+
+  describe('when an acquired resource stays healthy after failures', function () {
+    let resource;
+    let acquisitions = 0;
+    let acquiredHandle;
+    let intervalBeforeHealthy;
+    before(function (done) {
+      const factory = function () {
+        return Promise.resolve(new Resource());
+      };
+
+      resource = new Monad({ name: 'test', waitMin: 0, waitIncrement: 50, waitMax: 300 }, 'resource', factory, Resource, (x) => {
+        x.close();
+        x.emit('released');
+      });
+
+      acquiredHandle = resource.on('acquired', function () {
+        acquisitions++;
+        const item = resource.item;
+        if (acquisitions <= 3) {
+          process.nextTick(() => item.emit('error', new Error('flapping')));
+        } else {
+          intervalBeforeHealthy = resource.waitInterval;
+          // stay acquired for longer than waitMax
+          setTimeout(done, 400);
+        }
+      });
+    });
+
+    it('should have grown the backoff while failing', function () {
+      intervalBeforeHealthy.should.be.above(0);
+    });
+
+    it('should reset the backoff once the resource has stayed acquired for waitMax', function () {
+      resource.waitInterval.should.equal(0);
+    });
+
+    after(function () {
+      acquiredHandle.off();
+      const released = resource.release();
+      resource.item.emit('close', 'closed');
+      return released;
+    });
+  });
 });
