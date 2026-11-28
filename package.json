@@ -1,6 +1,6 @@
 {
   "name": "foo-foo-mq",
-  "version": "10.1.2",
+  "version": "10.1.3",
   "description": "Abstractions to simplify working with the RabbitMQ",
   "main": "src/index.js",
   "types": "src/index.d.ts",

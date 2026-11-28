@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [10.1.3](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v10.1.2...v10.1.3) (2026-11-28)
+
+
+### Bug Fixes
+
+* **package.json:** drop uuid and resolve dependency advisories ([#83](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/83)) ([df7c08b](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/df7c08bba6400e71daef8e88ddd26bd6784e003a))
+
 ### [10.1.2](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v10.1.1...v10.1.2) (2026-11-28)
 
 
