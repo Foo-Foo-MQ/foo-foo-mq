@@ -1,7 +1,7 @@
 require('../setup');
-const { getMediaType, getSerializer } = require('../../src/amqp/serializers');
+const { createDefaultSerializers, getMediaType, getSerializer } = require('../../src/amqp/serializers');
 
-describe('Serializer lookup', function () {
+describe('Serializers', function () {
   const json = { name: 'json' };
   const text = { name: 'text' };
   const customJson = { name: 'custom-json' };
@@ -10,6 +10,33 @@ describe('Serializer lookup', function () {
     'text/plain': text,
     'application/json; profile=custom': customJson
   };
+
+  describe('createDefaultSerializers', function () {
+    const defaults = createDefaultSerializers();
+
+    it('should provide the built-in content types', function () {
+      Object.keys(defaults).sort().should.eql(['application/json', 'application/octet-stream', 'text/plain']);
+    });
+
+    it('should round-trip json', function () {
+      const json = defaults['application/json'];
+      json.deserialize(json.serialize({ a: [1, 'two'] })).should.eql({ a: [1, 'two'] });
+    });
+
+    it('should round-trip text', function () {
+      const text = defaults['text/plain'];
+      text.deserialize(text.serialize('héllo')).should.equal('héllo');
+    });
+
+    it('should pass bytes through', function () {
+      const bytes = defaults['application/octet-stream'];
+      bytes.deserialize(bytes.serialize(Buffer.from([1, 2, 3]))).should.eql(Buffer.from([1, 2, 3]));
+    });
+
+    it('should return a new registry on each call', function () {
+      createDefaultSerializers().should.not.equal(defaults);
+    });
+  });
 
   describe('getMediaType', function () {
     it('should strip parameters, whitespace and case', function () {

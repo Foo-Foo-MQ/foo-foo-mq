@@ -7,6 +7,7 @@ const dispatch = postal.channel('rabbit.dispatch');
 const responses = postal.channel('rabbit.responses');
 const signal = postal.channel('rabbit.ack');
 const log = require('./log');
+const { createDefaultSerializers } = require('./amqp/serializers');
 
 const DEFAULT = 'default';
 
@@ -27,41 +28,7 @@ const returnedStrategies = {
 unhandledStrategies.onUnhandled = unhandledStrategies.nackOnUnhandled;
 returnedStrategies.onReturned = returnedStrategies.customOnReturned;
 
-const serializers = {
-  'application/json': {
-    deserialize: (bytes, encoding) => {
-      return JSON.parse(bytes.toString(encoding || 'utf8'));
-    },
-    serialize: (object) => {
-      const json = (typeof object === 'string')
-        ? object
-        : JSON.stringify(object);
-      return Buffer.from(json, 'utf8');
-    }
-  },
-  'application/octet-stream': {
-    deserialize: (bytes) => {
-      return bytes;
-    },
-    serialize: (bytes) => {
-      if (Buffer.isBuffer(bytes)) {
-        return bytes;
-      } else if (Array.isArray(bytes)) {
-        return Buffer.from(bytes);
-      } else {
-        throw new Error('Cannot serialize unknown data type');
-      }
-    }
-  },
-  'text/plain': {
-    deserialize: (bytes, encoding) => {
-      return bytes.toString(encoding || 'utf8');
-    },
-    serialize: (string) => {
-      return Buffer.from(string, 'utf8');
-    }
-  }
-};
+const serializers = createDefaultSerializers();
 
 const Broker = function () {
   this.connections = {};
