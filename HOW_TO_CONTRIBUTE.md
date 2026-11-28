@@ -12,7 +12,7 @@ It's also intended to save people time and effort in advance if they're not inte
 
 The current dev environment for Foo-foo-mq is:
 
- * Node 10+
+ * Node 22.12+ (the version in `.nvmrc` is recommended)
  * Docker (to run RabbitMQ in a container for integration tests)
  * [nvm] (recommended)
 

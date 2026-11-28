@@ -133,12 +133,12 @@ Broker.prototype.batchAck = function () {
 };
 
 Broker.prototype.bindExchange = function (source, target, keys, connectionName = DEFAULT) {
-  return this.connections[connectionName].createBinding({ source: source, target: target, keys: keys });
+  return this.connections[connectionName].createBinding({ source, target, keys });
 };
 
 Broker.prototype.bindQueue = function (source, target, keys, connectionName = DEFAULT) {
   return this.connections[connectionName].createBinding(
-    { source: source, target: target, keys: keys, queue: true },
+    { source, target, keys, queue: true },
     connectionName
   );
 };
@@ -252,9 +252,9 @@ Broker.prototype.handle = function (messageType, handler, queueName, context) {
     options = {
       type: messageType,
       queue: queueName || '*',
-      context: context,
+      context,
       autoNack: this.autoNack,
-      handler: handler
+      handler
     };
   } else {
     options = messageType;
@@ -360,22 +360,22 @@ Broker.prototype.publish = function (exchangeName, type, message, routingKey, co
     connectionName = message || DEFAULT;
     options = Object.assign({
       appId: this.appId,
-      timestamp: timestamp,
-      connectionName: connectionName
+      timestamp,
+      connectionName
     }, options);
     connectionName = options.connectionName;
   } else {
     connectionName = connectionName || message.connectionName || DEFAULT;
     options = {
       appId: this.appId,
-      type: type,
+      type,
       body: message,
-      routingKey: routingKey,
-      correlationId: correlationId,
-      sequenceNo: sequenceNo,
-      timestamp: timestamp,
+      routingKey,
+      correlationId,
+      sequenceNo,
+      timestamp,
       headers: {},
-      connectionName: connectionName
+      connectionName
     };
   }
   if (!this.connections[connectionName]) {
@@ -521,12 +521,12 @@ Broker.prototype.stopSubscription = function (queueName, connectionName = DEFAUL
 };
 
 Broker.prototype.unbindExchange = function (source, target, keys, connectionName = DEFAULT) {
-  return this.connections[connectionName].removeBinding({ source: source, target: target, keys: keys });
+  return this.connections[connectionName].removeBinding({ source, target, keys });
 };
 
 Broker.prototype.unbindQueue = function (source, target, keys, connectionName = DEFAULT) {
   return this.connections[connectionName].removeBinding(
-    { source: source, target: target, keys: keys, queue: true },
+    { source, target, keys, queue: true },
     connectionName
   );
 };

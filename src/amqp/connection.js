@@ -67,8 +67,8 @@ function parseUri (uri) {
       host: parsed.hostname,
       port: parsed.port,
       vhost: parsed.pathname ? parsed.pathname.slice(1) : undefined,
-      heartbeat: heartbeat,
-      frameMax: frameMax
+      heartbeat,
+      frameMax
     };
     // only return values actually present in the uri so that they don't
     // overwrite explicitly provided connection options with empty values

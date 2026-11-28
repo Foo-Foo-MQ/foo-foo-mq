@@ -41,7 +41,7 @@ describe('Channel Failure', function () {
   it('should emit a generic channel.failed event with failure details', function () {
     const failure = failures.find((f) => f.connectionName === connectionName);
     failure.should.include({
-      connectionName: connectionName,
+      connectionName,
       channelName: 'queue:channel-failure-missing-queue'
     });
     failure.context.should.equal('queue channel for channel-failure-missing-queue');

@@ -44,14 +44,14 @@ function connectionFn () {
       this.raise('failed', err);
     },
     getChannel: noOp,
-    handlers: handlers,
+    handlers,
     lastErr: '',
     lastError: function () {
       return this.lastErr;
     },
-    on: on,
+    on,
     once: on,
-    raise: raise,
+    raise,
     resetHandlers: reset,
     reset: noOp,
     state: ''
