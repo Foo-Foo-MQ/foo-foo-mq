@@ -94,8 +94,8 @@ const Connection = function (options, connectionFn, channelFn) {
       this.emit('channel.failed', {
         connectionName: this.name,
         channelName: name,
-        context: context,
-        error: error
+        context,
+        error
       });
     },
 
@@ -160,10 +160,10 @@ const Connection = function (options, connectionFn, channelFn) {
     getChannel: function (name, confirm, context) {
       const deferred = defer();
       this.handle('channel', {
-        name: name,
-        confirm: confirm,
-        context: context,
-        deferred: deferred
+        name,
+        confirm,
+        context,
+        deferred
       });
       return deferred.promise;
     },

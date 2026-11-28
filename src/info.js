@@ -54,5 +54,5 @@ module.exports = {
   process: getProcessInfo,
   createTag: createConsumerTag,
   createHash: createConsumerHash,
-  createConsistentHash: createConsistentHash
+  createConsistentHash
 };

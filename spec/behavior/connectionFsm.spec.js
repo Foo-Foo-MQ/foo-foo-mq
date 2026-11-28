@@ -35,10 +35,10 @@ const connectionMonadFn = function () {
     close: noOp,
     createChannel: noOp,
     createConfirmChannel: noOp,
-    on: on,
-    raise: raise,
+    on,
+    raise,
     release: noOp,
-    reset: reset
+    reset
   };
   setTimeout(instance.acquire.bind(instance), 0);
   return instance;

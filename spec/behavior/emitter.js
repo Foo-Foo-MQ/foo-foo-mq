@@ -31,10 +31,10 @@ module.exports = (name) => {
 
   return {
     name: name || 'default',
-    handlers: handlers,
-    on: on,
+    handlers,
+    on,
     once: on,
-    raise: raise,
-    reset: reset
+    raise,
+    reset
   };
 };

@@ -178,7 +178,7 @@ AckBatch.prototype._resolveTag = function (tag, operation, inclusive) {
     this.firstAck || 0,
     this.firstNack || 0,
     this.firstReject || 0);
-  this.resolver(operation, { tag: tag, inclusive: inclusive });
+  this.resolver(operation, { tag, inclusive });
 };
 
 AckBatch.prototype._removeByStatus = function (status) {
