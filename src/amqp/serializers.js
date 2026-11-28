@@ -45,7 +45,8 @@ function getMediaType (contentType) {
 }
 
 function lookup (serializers, key) {
-  return Object.prototype.hasOwnProperty.call(serializers, key) ? serializers[key] : undefined;
+  // own properties only, so content types like `constructor` don't match Object.prototype
+  return Object.hasOwn(serializers, key) ? serializers[key] : undefined;
 }
 
 // Prefers an exact match so a serializer registered for a full content type
