@@ -1,5 +1,6 @@
 const chai = require('chai');
-chai.use(require('chai-as-promised'));
+// chai-as-promised is an ES module; require() returns its namespace
+chai.use(require('chai-as-promised').default);
 global.should = chai.should();
 global.expect = chai.expect;
 global.sinon = require('sinon');
@@ -66,12 +67,12 @@ global.harnessFactory = function (rabbit, cb, expected) {
       received.push(msg);
       check();
     },
-    received: received,
-    clean: clean,
+    received,
+    clean,
     handle: handleFn,
-    handlers: handlers,
-    unhandled: unhandled,
-    returned: returned
+    handlers,
+    unhandled,
+    returned
   };
 };
 
