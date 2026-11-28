@@ -60,7 +60,7 @@ function parseUri (uri) {
     const parsed = new url.URL(uri);
     const heartbeat = parsed.searchParams.get('heartbeat');
     const frameMax = parsed.searchParams.get('frameMax');
-    return {
+    const opts = {
       useSSL: parsed.protocol.startsWith('amqps'),
       user: decodeURIComponent(parsed.username),
       pass: decodeURIComponent(parsed.password),
@@ -70,6 +70,11 @@ function parseUri (uri) {
       heartbeat: heartbeat,
       frameMax: frameMax
     };
+    // only return values actually present in the uri so that they don't
+    // overwrite explicitly provided connection options with empty values
+    return Object.fromEntries(
+      Object.entries(opts).filter(([, value]) => value !== undefined && value !== null && value !== '')
+    );
   }
 }
 
