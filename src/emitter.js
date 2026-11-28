@@ -124,6 +124,8 @@ class Channel {
   }
 }
 mixInto(Channel);
+// postal honored `debounce(ms, immediate)`; monologue did not (see Subscription#debounce)
+Channel.prototype.supportsImmediateDebounce = true;
 
 module.exports = {
   Channel,

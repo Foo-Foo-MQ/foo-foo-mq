@@ -198,6 +198,77 @@ describe('Emitter', function () {
   });
 });
 
+describe('Subscription timing', function () {
+  // these follow lodash's debounce/throttle exactly, as monologue and postal did
+  let clock;
+  beforeEach(function () {
+    clock = sinon.useFakeTimers();
+  });
+  afterEach(function () {
+    clock.restore();
+  });
+
+  describe('when a throttled callback throws', function () {
+    it('should keep delivering later events', function () {
+      const emitter = new Emitter();
+      const seen = [];
+      emitter.on('t', (data) => {
+        if (data === 1) {
+          throw new Error('boom');
+        }
+        seen.push(data);
+      }).throttle(20);
+      (() => emitter.emit('t', 1)).should.throw('boom');
+      [2, 3, 4, 5].forEach((n) => {
+        clock.tick(50);
+        emitter.emit('t', n);
+      });
+      clock.tick(50);
+      seen.should.eql([2, 3, 4, 5]);
+    });
+  });
+
+  describe('when throttling message handlers', function () {
+    it('should run a message after a quiet period immediately, so it counts as handled', function () {
+      const channel = new Channel('throttle-test');
+      const seen = [];
+      const handler = channel.subscribe('q.t', (data) => seen.push([data, Date.now()])).throttle(100);
+      channel.publish('q.t', 'first').should.equal(1);
+      clock.tick(10);
+      channel.publish('q.t', 'second').should.equal(0);
+      clock.tick(140);
+      // 140ms after the previous message, so this is a new leading edge rather than a deferred one
+      channel.publish('q.t', 'third').should.equal(1);
+      handler.unsubscribe();
+      seen.should.eql([['first', 0], ['second', 100], ['third', 150]]);
+    });
+  });
+
+  describe('when debouncing with immediate', function () {
+    it('should run the first message right away on a channel, so it counts as handled', function () {
+      const channel = new Channel('debounce-test');
+      const seen = [];
+      const handler = channel.subscribe('q.t', (data) => seen.push(data)).debounce(50, true);
+      channel.publish('q.t', 1).should.equal(1);
+      channel.publish('q.t', 2).should.equal(0);
+      clock.tick(100);
+      channel.publish('q.t', 3).should.equal(1);
+      handler.unsubscribe();
+      seen.should.eql([1, 3]);
+    });
+
+    it('should ignore immediate on an emitter and deliver the latest event once quiet', function () {
+      const emitter = new Emitter();
+      const seen = [];
+      emitter.on('t', (data) => seen.push(data)).debounce(50, true);
+      emitter.emit('t', 1).should.equal(0);
+      emitter.emit('t', 2).should.equal(0);
+      clock.tick(60);
+      seen.should.eql([2]);
+    });
+  });
+});
+
 describe('Channel', function () {
   let channel;
   before(function () {

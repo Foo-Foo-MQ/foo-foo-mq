@@ -1,4 +1,5 @@
 const { isDeepStrictEqual } = require('util');
+const { debounce, throttle } = require('./timing');
 
 // A subscription returned by `on`/`once` (events) and `rabbit.handle` (message handlers).
 //
@@ -156,44 +157,28 @@ class Subscription {
     return this.delay(0);
   }
 
-  // Waits until no message has arrived for `milliseconds`, then passes on the latest one.
-  debounce (milliseconds) {
+  // Passes on the latest message once none has arrived for `milliseconds`. On channel
+  // subscriptions (`rabbit.handle`), `immediate` passes on the first message right away instead
+  // and ignores the rest until things go quiet, as postal did; emitter subscriptions ignore it,
+  // as monologue did.
+  debounce (milliseconds, immediate) {
     assertNumber(milliseconds, 'Milliseconds must be a number');
-    let timer;
-    this.pipeline.push(function (data, envelope, next) {
-      clearTimeout(timer);
-      timer = setTimeout(function () {
-        next(data, envelope);
-      }, milliseconds);
-    });
+    const options = immediate && this._owner && this._owner.supportsImmediateDebounce
+      ? { leading: true, trailing: false }
+      : {};
+    this.pipeline.push(debounce(function (data, envelope, next) {
+      next(data, envelope);
+    }, milliseconds, options));
     return this;
   }
 
-  // Passes on the first message immediately, then at most one per `milliseconds`,
-  // delivering the latest message seen during the wait when it ends.
+  // Passes on the first message right away, then at most one per `milliseconds`,
+  // delivering the latest message seen in each wait when it ends.
   throttle (milliseconds) {
     assertNumber(milliseconds, 'Milliseconds must be a number');
-    let waiting = false;
-    let pending = null;
-    const endWait = function () {
-      if (pending) {
-        const { data, envelope, next } = pending;
-        pending = null;
-        next(data, envelope);
-        setTimeout(endWait, milliseconds);
-      } else {
-        waiting = false;
-      }
-    };
-    this.pipeline.push(function (data, envelope, next) {
-      if (waiting) {
-        pending = { data, envelope, next };
-        return;
-      }
-      waiting = true;
+    this.pipeline.push(throttle(function (data, envelope, next) {
       next(data, envelope);
-      setTimeout(endWait, milliseconds);
-    });
+    }, milliseconds));
     return this;
   }
 
