@@ -14,6 +14,9 @@ const { matches } = require('./topics');
 //   the `noCacheKeys` queue option sets to stop the cache growing with every distinct topic.
 // - A subscription removed while an event is delivered is not invoked for that event.
 // - Channels also drop a pattern's entry when its last subscription is removed, as postal did.
+//
+// This was verified against node-monologue's own spec suite and side by side with node-monologue
+// and postal; see spec/behavior/emitterCompatibility.spec.js for details and the ported scenarios.
 
 const methods = {
   on (topic, callback) {
@@ -70,7 +73,13 @@ const methods = {
 
   // Delivers `data` to every matching subscription and returns how many callbacks were invoked.
   emit (topic, data) {
-    return this._deliver(topic, data, { topic, timeStamp: new Date(), data }, true);
+    return this._deliver(topic, data, this.getEnvelope(topic, data), true);
+  },
+
+  // Builds the envelope passed to subscribers as their second argument. As with monologue, an
+  // object can override it to customize every envelope it emits.
+  getEnvelope (topic, data) {
+    return { topic, timeStamp: new Date(), data };
   },
 
   _deliver (topic, data, envelope, cacheable) {
