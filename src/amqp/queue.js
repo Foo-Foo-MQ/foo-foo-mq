@@ -1,7 +1,7 @@
 const AckBatch = require('../ackBatch.js');
 const postal = require('postal');
 const dispatch = postal.channel('rabbit.dispatch');
-const responses = postal.channel('rabbit.responses');
+const responses = require('../responses');
 const info = require('../info');
 const log = require('../log')('rabbot.queue');
 const format = require('util').format;
@@ -455,16 +455,7 @@ function subscribe (channelName, channel, topology, serializers, messages, optio
     };
 
     if (raw.fields.routingKey === topology.replyQueue.name) {
-      responses.publish(
-        {
-          topic: correlationId,
-          headers: {
-            resolverNoCache: true
-          },
-          data: raw
-        },
-        onPublish
-      );
+      onPublish({ activated: responses.publish(correlationId, raw) });
     } else {
       dispatch.publish({
         topic: topic,
