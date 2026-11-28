@@ -5,6 +5,10 @@ const ampqlib = require('amqplib');
 const rabbit = require('../../../src/index.js');
 const config = require('../../integration/configuration');
 
+// the shared integration config sets `protocol: 'amqp'` explicitly, which takes precedence
+// over SSL detection; omit it so these specs exercise protocol inference from the SSL options
+const { protocol, ...baseConnection } = config.connection;
+
 describe('AMQP Connection', function () {
   describe('ssl support options when values are not paths', function () {
     let sandbox;
@@ -15,7 +19,8 @@ describe('AMQP Connection', function () {
       amqplibConnectSpy = sandbox.stub(ampqlib, 'connect').rejects();
       rabbit.configure({
         connection: {
-          ...config.connection,
+          ...baseConnection,
+          name: 'sslOptionValues',
           retryLimit: 1,
           caPath: 'some-ca-value',
           certPath: 'cert',
@@ -32,10 +37,11 @@ describe('AMQP Connection', function () {
 
     after(() => {
       sandbox.restore();
+      return rabbit.close('sslOptionValues', true);
     });
 
     it('should have all of the provided ssl options', function () {
-      const uri = 'amqps://guest:guest@127.0.0.1:5671/%2f?heartbeat=30';
+      const uri = 'amqps://guest:guest@127.0.0.1:5671/%2f?heartbeat=30&frameMax=4096';
 
       const expectedConnectionOptions = {
         servername: '127.0.0.1',
@@ -81,7 +87,8 @@ describe('AMQP Connection', function () {
       amqplibConnectSpy = sandbox.stub(ampqlib, 'connect').rejects();
       rabbit.configure({
         connection: {
-          ...config.connection,
+          ...baseConnection,
+          name: 'sslOptionPaths',
           retryLimit: 1,
           caPath: `${sslPathSettings[0]},${sslPathSettings[1]}`,
           certPath: sslPathSettings[2],
@@ -100,10 +107,11 @@ describe('AMQP Connection', function () {
         fs.unlinkSync(settingName);
       });
       sandbox.restore();
+      return rabbit.close('sslOptionPaths', true);
     });
 
     it('should have all of the provided ssl options', function () {
-      const uri = 'amqps://guest:guest@127.0.0.1:5672/%2f?heartbeat=30';
+      const uri = 'amqps://guest:guest@127.0.0.1:5672/%2f?heartbeat=30&frameMax=4096';
 
       const expectedConnectionOptions = {
         servername: '127.0.0.1',

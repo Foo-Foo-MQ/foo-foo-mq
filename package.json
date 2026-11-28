@@ -12,7 +12,7 @@
     "lint": "semistandard",
     "lint-fix": "semistandard --fix",
     "pretest": "semistandard",
-    "test": "mocha --exit spec/**/*.spec.js",
+    "test": "mocha --exit 'spec/**/*.spec.js'",
     "commit": "git-cz",
     "coverage": "nyc --reporter=lcov --reporter=text npm test",
     "ci-coverage": "mkdir -p coverage && nyc npm test && nyc report --reporter=text-lcov > coverage/lcov.info",
