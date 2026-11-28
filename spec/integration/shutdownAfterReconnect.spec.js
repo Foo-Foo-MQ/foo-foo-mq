@@ -42,7 +42,9 @@ describe('Close After Reconnect', function () {
   });
 
   it('should resolve close instead of hanging', function () {
-    return rabbit.close(connectionName, true)
+    // the queue never has a consumer, so autoDelete never removes it; delete it explicitly
+    return rabbit.deleteQueue(queueName, connectionName)
+      .then(() => rabbit.close(connectionName, true))
       .then(() => {
         rabbit.connections[connectionName].connection.state.should.equal('closed');
       });
