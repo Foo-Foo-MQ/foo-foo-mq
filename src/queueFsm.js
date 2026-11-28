@@ -11,6 +11,7 @@ const defer = require('./defer');
       * release called
     * `info`
       * subscription started
+      * subscription restored after channel failure
       * queue released
     * `warn`
       * queue released with pending messages
@@ -37,7 +38,7 @@ const Factory = function (options, connection, topology, serializers, queueFn) {
     unsubscribers: [],
     releasers: [],
 
-    _define: function (queue) {
+    _define: function (queue, onReady) {
       const onError = function (err) {
         this.failedWith = err;
         this.transition('failed');
@@ -50,6 +51,9 @@ const Factory = function (options, connection, topology, serializers, queueFn) {
           topology.renameQueue(defined.queue);
         }
         this.transition('ready');
+        if (onReady) {
+          onReady();
+        }
       }.bind(this);
       queue.define()
         .then(onDefined, onError);
@@ -118,8 +122,29 @@ const Factory = function (options, connection, topology, serializers, queueFn) {
       this.releasers.push(releaser);
       this.purger = purger;
 
+      // when the broker closes a subscribed queue's channel (e.g. 406 unknown delivery tag)
+      // the channel re-acquires itself, but the consumer is gone and has to be re-established
+      handlers.push(queue.channel.on('failed', function () {
+        if (this.state === 'subscribed') {
+          this.resubscribeOnAcquire = true;
+        }
+      }.bind(this))
+      );
       handlers.push(queue.channel.on('acquired', function () {
-        this._define(queue);
+        if (!this.resubscribeOnAcquire) {
+          this._define(queue);
+          return;
+        }
+        this.resubscribeOnAcquire = false;
+        // delivery tags from the failed channel are invalid on the new one and the broker
+        // has already requeued those messages, so pending acks must be discarded
+        queue.messages.reset();
+        this._define(queue, () => {
+          if (options.subscribe) {
+            log.info("Restoring subscription to queue '%s' - '%s' after channel failure", options.name, connection.name);
+            this.handle('subscribe');
+          }
+        });
       }.bind(this))
       );
       handlers.push(queue.channel.on('released', function () {

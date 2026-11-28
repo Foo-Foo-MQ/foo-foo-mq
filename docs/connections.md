@@ -120,7 +120,9 @@ When the broker closes an individual channel while its connection is still estab
  * `channel.failed` - for any connection
  * `[connectionName].channel.failed` - for a specific connection
 
-These events are informational and do not fail the connection. The handler receives an object with the following properties:
+These events are informational and do not fail the connection. The failed channel is re-acquired automatically, and if it belonged to a subscribed queue, the subscription is restored. Any messages that were delivered on the failed channel but not yet acknowledged are redelivered by the broker, so handlers may see them again with `message.fields.redelivered` set to `true`.
+
+The handler receives an object with the following properties:
 
 | property | description |
 |--:|:--|
