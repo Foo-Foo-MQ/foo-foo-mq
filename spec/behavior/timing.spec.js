@@ -51,11 +51,12 @@ describe('Timing', function () {
       throttle: (wait) => [(fn) => throttle(fn, wait), (fn) => _.throttle(fn, wait)]
     };
 
-    // a small deterministic generator, so any failure reproduces
+    // a small deterministic generator, so any failure reproduces. It uses the high bits: an LCG's
+    // low bits cycle with a very short period (taking them made every schedule use the same wait).
     let seed = 20261128;
     const random = (n) => {
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-      return seed % n;
+      return Math.floor((seed / 0x80000000) * n);
     };
     const waits = [10, 25, 50, 100];
     const schedules = Array.from({ length: 150 }, () => {
