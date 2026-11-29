@@ -1,5 +1,4 @@
-const { mixInto } = require('./emitter');
-const machina = require('machina');
+const StateMachine = require('./stateMachine');
 const format = require('util').format;
 const log = require('./log.js')('rabbot.connection');
 const defer = require('./defer');
@@ -41,17 +40,12 @@ const Connection = function (options, connectionFn, channelFn) {
   let exchanges = [];
   const channels = {};
 
-  const Fsm = machina.Fsm.extend({
+  const machine = Object.assign(new StateMachine(), {
     name: options.name || 'default',
-    initialState: 'initializing',
     connected: false,
     consecutiveFailures: 0,
     connectTimeout: undefined,
     failAfter: (options.failAfter || 60) * 1000,
-
-    initialize: function () {
-      options.name = this.name;
-    },
 
     _closer: function () {
       connection.close();
@@ -198,216 +192,200 @@ const Connection = function (options, connectionFn, channelFn) {
           this.transition('unreachable');
         }, this.failAfter);
       }
-    },
+    }
+  });
+  options.name = machine.name;
 
-    states: {
-      initializing: {
-        _onEnter: function () {
-          connection = connectionFn(options);
-          this.setConnectionTimeout();
-          connection.on('acquiring', this._replay('acquiring'));
-          connection.on('acquired', this._replay('acquired'));
-          connection.on('failed', this._replay('failed'));
-          connection.on('closed', this._replay('closed'));
-          connection.on('released', this._replay('released'));
-        },
-        acquiring: function () {
-          this.transition('connecting');
-        },
-        acquired: function () {
-          this.transition('connected');
-        },
-        channel: function () {
-          this.deferUntilTransition('connected');
-        },
-        close: function () {
-          this.deferUntilTransition('connected');
-          this.transition('connected');
-        },
-        connect: function () {
-          this.deferUntilTransition('connected');
-          this.transition('connecting');
-        },
-        failed: function () {
-          this.deferUntilTransition();
-          this.transition('connecting');
+  machine._start(`connection:${machine.name}`, 'initializing', {
+    initializing: {
+      _onEnter: ({ ctx }) => {
+        connection = connectionFn(options);
+        ctx.setConnectionTimeout();
+        connection.on('acquiring', ctx._replay('acquiring'));
+        connection.on('acquired', ctx._replay('acquired'));
+        connection.on('failed', ctx._replay('failed'));
+        connection.on('closed', ctx._replay('closed'));
+        connection.on('released', ctx._replay('released'));
+      },
+      acquiring: 'connecting',
+      acquired: 'connected',
+      channel: ({ defer }) => {
+        defer({ until: 'connected' });
+      },
+      close: ({ ctx, defer }) => {
+        defer({ until: 'connected' });
+        ctx.transition('connected');
+      },
+      connect: ({ ctx, defer }) => {
+        defer({ until: 'connected' });
+        ctx.transition('connecting');
+      },
+      failed: ({ ctx, defer }) => {
+        defer();
+        ctx.transition('connecting');
+      }
+    },
+    connecting: {
+      _onEnter: ({ ctx }) => {
+        ctx.setConnectionTimeout();
+        connection.acquire()
+          .then(null, function () {});
+        ctx.emit('connecting');
+      },
+      acquired: 'connected',
+      channel: ({ defer }) => {
+        defer({ until: 'connected' });
+      },
+      close: ({ defer }) => {
+        defer();
+      },
+      connect: ({ defer }) => {
+        defer({ until: 'connected' });
+      },
+      failed: ({ ctx, defer }) => {
+        defer({ until: 'failed' });
+        ctx.transition('failed');
+      }
+    },
+    connected: {
+      _onEnter: ({ ctx }) => {
+        ctx.clearConnectionTimeout();
+        ctx.uri = connection.item.uri;
+        ctx.consecutiveFailures = 0;
+        if (ctx.connected) {
+          ctx._reconnect();
+        }
+        ctx.connected = true;
+        ctx.emit('connected', connection);
+      },
+      acquired: ({ defer }) => {
+        defer({ until: 'connecting' });
+      },
+      channel: ({ ctx }, request) => {
+        ctx._getChannel(request.name, request.confirm, request.context)
+          .then(
+            request.deferred.resolve,
+            request.deferred.reject
+          );
+      },
+      close: ({ ctx, defer }) => {
+        defer({ until: 'closed' });
+        ctx.transition('closing');
+      },
+      connect: ({ ctx }, deferred) => {
+        deferred.resolve();
+        ctx.emit('already-connected', connection);
+      },
+      failed: ({ ctx, defer }) => {
+        defer({ until: 'failed' });
+        ctx.transition('failed');
+      },
+      closed: 'connecting'
+    },
+    closed: {
+      _onEnter: ({ ctx }) => {
+        ctx.clearConnectionTimeout();
+        log.info('Close on connection \'%s\' resolved', ctx.name);
+        ctx.emit('closed', {});
+      },
+      acquiring: 'connecting',
+      channel: ({ defer }) => {
+        log.warn("Channel '%s' on '%s' was requested for '%s' which was closed by user. Request will be deferred until connection is re-established explicitly by user.");
+        defer({ until: 'connected' });
+      },
+      close: ({ ctx }, deferred) => {
+        deferred.resolve();
+        connection.release();
+        ctx.emit('closed');
+      },
+      connect: ({ ctx, defer }) => {
+        defer({ until: 'connected' });
+        ctx.transition('connecting');
+      },
+      failed: ({ ctx, defer }) => {
+        defer({ until: 'failed' });
+        ctx.transition('failed');
+      }
+    },
+    closing: {
+      _onEnter: ({ ctx }) => {
+        ctx.emit('closing');
+        const closeList = queues.concat(exchanges);
+        if (closeList.length) {
+          Promise
+            .all(closeList.map((channel) => channel.release()))
+            .then(() => ctx._closer());
+        } else {
+          ctx._closer();
         }
       },
-      connecting: {
-        _onEnter: function () {
-          this.setConnectionTimeout();
-          connection.acquire()
-            .then(null, function () {});
-          this.emit('connecting');
-        },
-        acquired: function () {
-          this.transition('connected');
-        },
-        channel: function () {
-          this.deferUntilTransition('connected');
-        },
-        close: function () {
-          this.deferUntilTransition();
-        },
-        connect: function () {
-          this.deferUntilTransition('connected');
-        },
-        failed: function () {
-          this.deferUntilTransition('failed');
-          this.transition('failed');
+      channel: ({ ctx }, request) => {
+        log.warn("Channel '%s' on '%s' was requested for '%s' during user initiated close. Request will be rejected.");
+        request.deferred.reject(new Error(
+          format("Illegal request for channel '%s' during close of connection '%s' initiated by user",
+            request.name,
+            ctx.name
+          )
+        ));
+      },
+      connect: ({ defer }) => {
+        defer({ until: 'closed' });
+      },
+      close: ({ defer }) => {
+        defer({ until: 'closed' });
+      },
+      closed: 'closed',
+      released: 'closed'
+    },
+    failed: {
+      _onEnter: ({ ctx }) => {
+        ctx.setConnectionTimeout();
+        ctx.consecutiveFailures++;
+        const tooManyFailures = ctx.consecutiveFailures >= options.retryLimit;
+        if (tooManyFailures) {
+          ctx.transition('unreachable');
         }
       },
-      connected: {
-        _onEnter: function () {
-          this.clearConnectionTimeout();
-          this.uri = connection.item.uri;
-          this.consecutiveFailures = 0;
-          if (this.connected) {
-            this._reconnect();
-          }
-          this.connected = true;
-          this.emit('connected', connection);
-        },
-        acquired: function () {
-          this.deferUntilTransition('connecting');
-        },
-        channel: function (request) {
-          this._getChannel(request.name, request.confirm, request.context)
-            .then(
-              request.deferred.resolve,
-              request.deferred.reject
-            );
-        },
-        close: function () {
-          this.deferUntilTransition('closed');
-          this.transition('closing');
-        },
-        connect: function (deferred) {
-          deferred.resolve();
-          this.emit('already-connected', connection);
-        },
-        failed: function () {
-          this.deferUntilTransition('failed');
-          this.transition('failed');
-        },
-        closed: function () {
-          this.transition('connecting');
-        }
+      failed: ({ ctx }, err) => {
+        ctx.emit('failed', err);
       },
-      closed: {
-        _onEnter: function () {
-          this.clearConnectionTimeout();
-          log.info('Close on connection \'%s\' resolved', this.name);
-          this.emit('closed', {});
-        },
-        acquiring: function () {
-          this.transition('connecting');
-        },
-        channel: function () {
-          log.warn("Channel '%s' on '%s' was requested for '%s' which was closed by user. Request will be deferred until connection is re-established explicitly by user.");
-          this.deferUntilTransition('connected');
-        },
-        close: function (deferred) {
-          deferred.resolve();
-          connection.release();
-          this.emit('closed');
-        },
-        connect: function () {
-          this.deferUntilTransition('connected');
-          this.transition('connecting');
-        },
-        failed: function () {
-          this.deferUntilTransition('failed');
-          this.transition('failed');
-        }
+      acquiring: 'connecting',
+      channel: ({ defer }) => {
+        defer({ until: 'connected' });
       },
-      closing: {
-        _onEnter: function () {
-          this.emit('closing');
-          const closeList = queues.concat(exchanges);
-          if (closeList.length) {
-            Promise
-              .all(closeList.map((channel) => channel.release()))
-              .then(() => this._closer());
-          } else {
-            this._closer();
-          }
-        },
-        channel: function (request) {
-          log.warn("Channel '%s' on '%s' was requested for '%s' during user initiated close. Request will be rejected.");
-          request.deferred.reject(new Error(
-            format("Illegal request for channel '%s' during close of connection '%s' initiated by user",
-              request.name,
-              this.name
-            )
-          ));
-        },
-        connect: function () {
-          this.deferUntilTransition('closed');
-        },
-        close: function () {
-          this.deferUntilTransition('closed');
-        },
-        closed: function () {
-          this.transition('closed');
-        },
-        released: function () {
-          this.transition('closed');
-        }
+      close: ({ ctx }, deferred) => {
+        deferred.resolve();
+        connection.release();
+        ctx.emit('closed');
       },
-      failed: {
-        _onEnter: function () {
-          this.setConnectionTimeout();
-          this.consecutiveFailures++;
-          const tooManyFailures = this.consecutiveFailures >= options.retryLimit;
-          if (tooManyFailures) {
-            this.transition('unreachable');
-          }
-        },
-        failed: function (err) {
-          this.emit('failed', err);
-        },
-        acquiring: function () {
-          this.transition('connecting');
-        },
-        channel: function () {
-          this.deferUntilTransition('connected');
-        },
-        close: function (deferred) {
-          deferred.resolve();
-          connection.release();
-          this.emit('closed');
-        },
-        connect: function () {
-          this.deferUntilTransition('connected');
-          this.transition('connecting');
-        }
+      connect: ({ ctx, defer }) => {
+        defer({ until: 'connected' });
+        ctx.transition('connecting');
+      }
+    },
+    unreachable: {
+      _onEnter: ({ ctx }) => {
+        ctx.clearConnectionTimeout();
+        connection
+          .release()
+          .then(() => {
+            ctx.emit('unreachable');
+          });
       },
-      unreachable: {
-        _onEnter: function () {
-          this.clearConnectionTimeout();
-          connection
-            .release()
-            .then(() => {
-              this.emit('unreachable');
-            });
-        },
-        close: function (deferred) {
-          // the underlying connection was already released on entering unreachable,
-          // so there is nothing left to tear down
-          deferred.resolve();
-          this.transition('closed');
-        },
-        connect: function () {
-          this.consecutiveFailures = 0;
-          this.transition('connecting');
-        }
+      close: ({ ctx }, deferred) => {
+        // the underlying connection was already released on entering unreachable,
+        // so there is nothing left to tear down
+        deferred.resolve();
+        ctx.transition('closed');
+      },
+      connect: ({ ctx }) => {
+        ctx.consecutiveFailures = 0;
+        ctx.transition('connecting');
       }
     }
   });
 
-  mixInto(Fsm);
-  return new Fsm();
+  return machine;
 };
 
 module.exports = Connection;
