@@ -1,6 +1,5 @@
 require('../setup.js');
-const postal = require('postal');
-const signal = postal.channel('rabbit.ack');
+const { ackSignal: signal } = require('../../src/emitter');
 const AckBatch = require('../../src/ackBatch.js');
 const noOp = function () {};
 

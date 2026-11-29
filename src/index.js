@@ -1,11 +1,8 @@
-const Monologue = require('node-monologue');
+const { mixInto, dispatch, ackSignal } = require('./emitter');
 const connectionFn = require('./connectionFsm.js');
 const topologyFn = require('./topology.js');
-const postal = require('postal');
 const { randomUUID } = require('crypto');
-const dispatch = postal.channel('rabbit.dispatch');
 const responses = require('./responses');
-const signal = postal.channel('rabbit.ack');
 const log = require('./log');
 const { createDefaultSerializers } = require('./amqp/serializers');
 
@@ -129,7 +126,7 @@ Broker.prototype.addSerializer = function (contentType, serializer) {
 };
 
 Broker.prototype.batchAck = function () {
-  signal.publish('ack', {});
+  ackSignal.publish('ack', {});
 };
 
 Broker.prototype.bindExchange = function (source, target, keys, connectionName = DEFAULT) {
@@ -533,7 +530,7 @@ Broker.prototype.unbindQueue = function (source, target, keys, connectionName = 
 
 require('./config.js')(Broker);
 
-Monologue.mixInto(Broker);
+mixInto(Broker);
 
 const broker = new Broker();
 

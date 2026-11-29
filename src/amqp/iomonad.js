@@ -1,6 +1,6 @@
 // This is probably not a true monad, but it seems close based on my current understanding.
 
-const Monologue = require('node-monologue');
+const { mixInto } = require('../emitter');
 const machina = require('machina');
 const log = require('../log.js')('foo-foo-mq');
 let staticId = 0;
@@ -364,7 +364,7 @@ module.exports = function (options, type, factory, target, close) {
     }
   });
 
-  Monologue.mixInto(IOMonad);
+  mixInto(IOMonad);
   const machine = new IOMonad();
 
   const names = Object.getOwnPropertyNames(target.prototype);

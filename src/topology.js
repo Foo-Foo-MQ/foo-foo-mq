@@ -1,4 +1,4 @@
-const Monologue = require('node-monologue');
+const { mixInto } = require('./emitter');
 const log = require('./log')('rabbot.topology');
 const info = require('./info');
 const { getSerializer } = require('./amqp/serializers');
@@ -404,7 +404,7 @@ Topology.prototype.removeBinding = function (options) {
   return promise;
 };
 
-Monologue.mixInto(Topology);
+mixInto(Topology);
 
 module.exports = function (connection, options, serializers, unhandledStrategies, returnedStrategies, exchangeFsm, queueFsm, defaultId) {
   // allows us to optionally provide mocks and control the default queue name

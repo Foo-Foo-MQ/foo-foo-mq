@@ -1,5 +1,5 @@
 const machina = require('machina');
-const Monologue = require('node-monologue');
+const { mixInto } = require('./emitter');
 const publishLog = require('./publishLog');
 const exLog = require('./log.js')('rabbot.exchange');
 const format = require('util').format;
@@ -351,7 +351,7 @@ const Factory = function (options, connection, topology, serializers, exchangeFn
     }
   });
 
-  Monologue.mixInto(Fsm);
+  mixInto(Fsm);
   const fsm = new Fsm();
   connection.addExchange(fsm);
   return fsm;
