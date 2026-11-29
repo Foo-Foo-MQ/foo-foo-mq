@@ -143,8 +143,7 @@ const methods = {
   }
 };
 
-// Adds the emitter methods to a class (replacing any it already has, as monologue did; for
-// machina.Fsm this routes machina's own events through the same emitter).
+// Adds the emitter methods to a class, replacing any it already has, as monologue did.
 function mixInto (target) {
   Object.keys(methods).forEach(function (name) {
     Object.defineProperty(target.prototype, name, {

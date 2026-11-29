@@ -1,7 +1,5 @@
-const machina = require('machina');
 const format = require('util').format;
-const { mixInto } = require('./emitter');
-mixInto(machina.Fsm);
+const StateMachine = require('./stateMachine');
 const log = require('./log.js')('rabbot.queue');
 const defer = require('./defer');
 
@@ -27,7 +25,7 @@ const Factory = function (options, connection, topology, serializers, queueFn) {
   // allows us to optionally provide a mock
   queueFn = queueFn || require('./amqp/queue');
 
-  const Fsm = machina.Fsm.extend({
+  const machine = Object.assign(new StateMachine(), {
     name: options.name,
     uniqueName: options.uniqueName,
     responseSubscriptions: {},
@@ -273,261 +271,246 @@ const Factory = function (options, connection, topology, serializers, queueFn) {
       } else {
         return Promise.reject(new Error('No active subscription presently exists on the queue'));
       }
-    },
+    }
+  });
 
-    initialState: 'initializing',
-    states: {
-      closed: {
-        _onEnter: function () {
-          this.subscribed = false;
-          this._release(true);
-          this.emit('closed');
-        },
-        check: function () {
-          this.deferUntilTransition('ready');
-          this.transition('initializing');
-        },
-        purge: function () {
-          this.deferUntilTransition('ready');
-        },
-        subscribe: function () {
-          this.deferUntilTransition('ready');
+  machine._start(`queue:${options.name}`, 'initializing', {
+    closed: {
+      _onEnter: ({ ctx }) => {
+        ctx.subscribed = false;
+        ctx._release(true);
+        ctx.emit('closed');
+      },
+      check: ({ ctx, defer }) => {
+        defer({ until: 'ready' });
+        ctx.transition('initializing');
+      },
+      purge: ({ defer }) => {
+        defer({ until: 'ready' });
+      },
+      subscribe: ({ defer }) => {
+        defer({ until: 'ready' });
+      }
+    },
+    failed: {
+      _onEnter: ({ ctx }) => {
+        ctx.subscribed = false;
+        ctx.emit('failed', ctx.failedWith);
+      },
+      check: ({ ctx }, deferred) => {
+        if (deferred) {
+          deferred.reject(ctx.failedWith);
+        }
+        ctx.emit('failed', ctx.failedWith);
+      },
+      release: ({ ctx }, queue) => {
+        if (queue) {
+          ctx._removeHandlers();
+          queue.release()
+            .then(() => {
+              ctx.handle('released', queue);
+            });
         }
       },
-      failed: {
-        _onEnter: function () {
-          this.subscribed = false;
-          this.emit('failed', this.failedWith);
-        },
-        check: function (deferred) {
-          if (deferred) {
-            deferred.reject(this.failedWith);
-          }
-          this.emit('failed', this.failedWith);
-        },
-        release: function (queue) {
-          if (queue) {
-            this._removeHandlers();
-            queue.release()
-              .then(function () {
-                this.handle('released', queue);
-              });
-          }
-        },
-        released: function () {
-          this.transition('released');
-        },
-        purge: function () {
-          this.emit('purgeFailed', this.failedWith);
-        },
-        subscribe: function () {
-          this.emit('subscribeFailed', this.failedWith);
+      released: 'released',
+      purge: ({ ctx }) => {
+        ctx.emit('purgeFailed', ctx.failedWith);
+      },
+      subscribe: ({ ctx }) => {
+        ctx.emit('subscribeFailed', ctx.failedWith);
+      }
+    },
+    initializing: {
+      _onEnter: ({ ctx }) => {
+        queueFn(options, topology, serializers)
+          .then(
+            queue => {
+              ctx.lastQueue = queue;
+              ctx.handle('acquired', queue);
+            },
+            err => {
+              ctx.failedWith = err;
+              ctx.transition('failed');
+            }
+          );
+      },
+      acquired: ({ ctx }, queue) => {
+        ctx.receivedMessages = queue.messages;
+        ctx._define(queue);
+        ctx._listen(queue);
+      },
+      check: ({ defer }) => {
+        defer({ until: 'ready' });
+      },
+      release: ({ defer }) => {
+        defer({ until: 'ready' });
+      },
+      closed: ({ defer }) => {
+        defer({ until: 'ready' });
+      },
+      purge: ({ defer }) => {
+        defer({ until: 'ready' });
+      },
+      subscribe: ({ defer }) => {
+        defer({ until: 'ready' });
+      }
+    },
+    ready: {
+      _onEnter: ({ ctx }) => {
+        ctx.emit('defined');
+      },
+      check: (args, deferred) => {
+        deferred.resolve();
+      },
+      closed: 'closed',
+      purge: ({ ctx }) => {
+        if (ctx.purger) {
+          ctx.transition('purging');
+          ctx.purger();
         }
       },
-      initializing: {
-        _onEnter: function () {
-          queueFn(options, topology, serializers)
+      release: ({ ctx }) => {
+        ctx.transition('releasing');
+        ctx.handle('release');
+      },
+      released: ({ ctx }) => {
+        ctx._release(true);
+        ctx.transition('initializing');
+      },
+      subscribe: ({ ctx, defer }) => {
+        if (ctx.subscriber) {
+          defer({ until: 'subscribing' });
+          ctx.transition('subscribing');
+          ctx.subscriber();
+        }
+      }
+    },
+    purging: {
+      closed: 'closed',
+      purged: ({ ctx, defer }) => {
+        defer({ until: 'purged' });
+        ctx.transition('purged');
+      },
+      release: ({ ctx }) => {
+        ctx.transition('releasing');
+        ctx.handle('release');
+      },
+      released: ({ ctx }) => {
+        ctx._release(true);
+        ctx.transition('initializing');
+      },
+      subscribe: ({ defer }) => {
+        defer({ until: 'subscribed' });
+      }
+    },
+    purged: {
+      check: (args, deferred) => {
+        deferred.resolve();
+      },
+      closed: 'closed',
+      release: ({ ctx }) => {
+        ctx.transition('releasing');
+        ctx.handle('release');
+      },
+      released: ({ ctx }) => {
+        ctx._release(true);
+        ctx.transition('initializing');
+      },
+      purged: ({ ctx }, result) => {
+        ctx.emit('purged', result);
+        if (ctx.subscribed && ctx.subscriber) {
+          ctx.subscribe()
             .then(
-              queue => {
-                this.lastQueue = queue;
-                this.handle('acquired', queue);
-              },
-              err => {
-                this.failedWith = err;
-                this.transition('failed');
+              null,
+              () => {
+                ctx.subscribed = false;
               }
             );
-        },
-        acquired: function (queue) {
-          this.receivedMessages = queue.messages;
-          this._define(queue);
-          this._listen(queue);
-        },
-        check: function () {
-          this.deferUntilTransition('ready');
-        },
-        release: function () {
-          this.deferUntilTransition('ready');
-        },
-        closed: function () {
-          this.deferUntilTransition('ready');
-        },
-        purge: function () {
-          this.deferUntilTransition('ready');
-        },
-        subscribe: function () {
-          this.deferUntilTransition('ready');
+        } else {
+          ctx.transition('ready');
         }
       },
-      ready: {
-        _onEnter: function () {
-          this.emit('defined');
-        },
-        check: function (deferred) {
-          deferred.resolve();
-        },
-        closed: function () {
-          this.transition('closed');
-        },
-        purge: function () {
-          if (this.purger) {
-            this.transition('purging');
-            return this.purger();
-          }
-        },
-        release: function () {
-          this.transition('releasing');
-          this.handle('release');
-        },
-        released: function () {
-          this._release(true);
-          this.transition('initializing');
-        },
-        subscribe: function () {
-          if (this.subscriber) {
-            this.deferAndTransition('subscribing');
-            return this.subscriber();
-          }
-        }
+      subscribe: ({ ctx, defer }) => {
+        defer({ until: 'ready' });
+        ctx.transition('ready');
+      }
+    },
+    releasing: {
+      release: ({ ctx }) => {
+        ctx._release(false);
       },
-      purging: {
-        closed: function () {
-          this.transition('closed');
-        },
-        purged: function () {
-          this.deferAndTransition('purged');
-        },
-        release: function () {
-          this.transition('releasing');
-          this.handle('release');
-        },
-        released: function () {
-          this._release(true);
-          this.transition('initializing');
-        },
-        subscribe: function () {
-          this.deferUntilTransition('subscribed');
-        }
+      released: 'released'
+    },
+    released: {
+      _onEnter: ({ ctx }) => {
+        ctx.subscribed = false;
+        ctx.emit('released');
       },
-      purged: {
-        check: function (deferred) {
-          deferred.resolve();
-        },
-        closed: function () {
-          this.transition('closed');
-        },
-        release: function () {
-          this.transition('releasing');
-          this.handle('release');
-        },
-        released: function () {
-          this._release(true);
-          this.transition('initializing');
-        },
-        purged: function (result) {
-          this.emit('purged', result);
-          if (this.subscribed && this.subscriber) {
-            this.subscribe()
-              .then(
-                null,
-                () => {
-                  this.subscribed = false;
-                }
-              );
-          } else {
-            this.transition('ready');
-          }
-        },
-        subscribe: function () {
-          this.deferAndTransition('ready');
-        }
+      check: ({ ctx }, deferred) => {
+        deferred.reject(new Error(format("Cannot establish queue '%s' after intentionally closing its connection", ctx.name)));
       },
-      releasing: {
-        release: function () {
-          this._release(false);
-        },
-        released: function () {
-          this.transition('released');
-        }
+      purge: ({ ctx }) => {
+        ctx.emit('purgeFailed', new Error(format("Cannot purge to queue '%s' after intentionally closing its connection", ctx.name)));
       },
-      released: {
-        _onEnter: function () {
-          this.subscribed = false;
-          this.emit('released');
-        },
-        check: function (deferred) {
-          deferred.reject(new Error(format("Cannot establish queue '%s' after intentionally closing its connection", this.name)));
-        },
-        purge: function () {
-          this.emit('purgeFailed', new Error(format("Cannot purge to queue '%s' after intentionally closing its connection", this.name)));
-        },
-        release: function () {
-          this.emit('released');
-        },
-        subscribe: function () {
-          this.emit('subscribeFailed', new Error(format("Cannot subscribe to queue '%s' after intentionally closing its connection", this.name)));
-        }
+      release: ({ ctx }) => {
+        ctx.emit('released');
       },
-      subscribing: {
-        closed: function () {
-          this.transition('closed');
-        },
-        purge: function () {
-          this.deferUntilTransition('ready');
-        },
-        release: function () {
-          this.transition('releasing');
-          this.handle('release');
-        },
-        released: function () {
-          this._release(true);
-          this.transition('initializing');
-        },
-        subscribe: function () {
-          this.transition('subscribed');
-        }
+      subscribe: ({ ctx }) => {
+        ctx.emit('subscribeFailed', new Error(format("Cannot subscribe to queue '%s' after intentionally closing its connection", ctx.name)));
+      }
+    },
+    subscribing: {
+      closed: 'closed',
+      purge: ({ defer }) => {
+        defer({ until: 'ready' });
       },
-      subscribed: {
-        check: function (deferred) {
-          deferred.resolve();
-        },
-        closed: function () {
-          this.transition('closed');
-        },
-        purge: function () {
-          this.deferUntilTransition('ready');
-          this.transition('ready');
-        },
-        release: function () {
-          this.transition('releasing');
-          this.handle('release');
-        },
-        released: function () {
-          this._release(true);
-          this.transition('initializing');
-        },
-        subscribed: function () {
-          this.subscribed = true;
-          this.emit('subscribed', {});
-        }
+      release: ({ ctx }) => {
+        ctx.transition('releasing');
+        ctx.handle('release');
       },
-      unreachable: {
-        check: function (deferred) {
-          deferred.reject(new Error(format("Cannot establish queue '%s' when no nodes can be reached", this.name)));
-        },
-        purge: function () {
-          this.emit('purgeFailed', new Error(format("Cannot purge queue '%s' when no nodes can be reached", this.name)));
-        },
-        subscribe: function (sub) {
-          this.emit('subscribeFailed', new Error(format("Cannot subscribe to queue '%s' when no nodes can be reached", this.name)));
-        }
+      released: ({ ctx }) => {
+        ctx._release(true);
+        ctx.transition('initializing');
+      },
+      subscribe: 'subscribed'
+    },
+    subscribed: {
+      check: (args, deferred) => {
+        deferred.resolve();
+      },
+      closed: 'closed',
+      purge: ({ ctx, defer }) => {
+        defer({ until: 'ready' });
+        ctx.transition('ready');
+      },
+      release: ({ ctx }) => {
+        ctx.transition('releasing');
+        ctx.handle('release');
+      },
+      released: ({ ctx }) => {
+        ctx._release(true);
+        ctx.transition('initializing');
+      },
+      subscribed: ({ ctx }) => {
+        ctx.subscribed = true;
+        ctx.emit('subscribed', {});
+      }
+    },
+    unreachable: {
+      check: ({ ctx }, deferred) => {
+        deferred.reject(new Error(format("Cannot establish queue '%s' when no nodes can be reached", ctx.name)));
+      },
+      purge: ({ ctx }) => {
+        ctx.emit('purgeFailed', new Error(format("Cannot purge queue '%s' when no nodes can be reached", ctx.name)));
+      },
+      subscribe: ({ ctx }) => {
+        ctx.emit('subscribeFailed', new Error(format("Cannot subscribe to queue '%s' when no nodes can be reached", ctx.name)));
       }
     }
   });
 
-  const fsm = new Fsm();
-  connection.addQueue(fsm);
-  return fsm;
+  connection.addQueue(machine);
+  return machine;
 };
 
 module.exports = Factory;
