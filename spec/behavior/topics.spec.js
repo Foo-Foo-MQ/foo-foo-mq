@@ -68,19 +68,35 @@ describe('Topic matching', function () {
     ]);
   });
 
+  // A pattern compiles to a regular expression whose separator between two segments depends only on
+  // the segment before it: `\.\b` (a dot, then a word boundary) after a literal segment or `*`, and
+  // just `\b` after `#`. For example, `a.#` compiles to /^a\.\b[\s\S]*$/ and `#.failed` to
+  // /^[\s\S]*\bfailed$/. Each quirk below follows from that (see src/topics.js).
   describe('quirks kept from postal and node-monologue', function () {
-    describe('a trailing `.#` needs the `.`, while a leading `#.` can match nothing', function () {
+    describe('a trailing `.#` needs the `.`, because the separator after a literal segment is `\\.\\b`', function () {
       // unlike RabbitMQ's routing, where `a.#` matches `a`
       check([
         ['a.#', 'a', false],
         ['a.#', 'a.', false],
-        ['my-queue.#', 'my-queue', false],
-        ['#.failed', 'failed', true]
+        ['my-queue.#', 'my-queue', false]
       ]);
     });
 
-    describe('after a `.`, a segment must start with a word character', function () {
-      // the generated expression puts `\b` after each `.`, which fails before `-`, `@` and the like
+    describe('the separator after `#` is only `\\b`, so a leading `#.` matches at any word boundary', function () {
+      // the dot is dropped: `#.failed` behaves like "ends with the word `failed`"; RabbitMQ would
+      // only match the first two of these
+      check([
+        ['#.failed', 'failed', true],
+        ['#.failed', 'x.failed', true],
+        ['#.failed', 'connection-failed', true],
+        ['#.failed', 'x failed', true],
+        ['#.failed', 'unfailed', false],
+        ['a.#.c', 'a.b-c', true]
+      ]);
+    });
+
+    describe('after a `.`, a segment must start with a word character, because of the `\\b` that follows it', function () {
+      // `\b` fails between a `.` and `-`, `@` and the like
       check([
         ['a.*', 'a.-b', false],
         ['a.*', 'a._b', true],
