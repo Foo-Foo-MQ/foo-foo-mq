@@ -1,38 +1,10 @@
 require('../setup.js');
-const { matches } = require('../../src/topics');
 const { Channel, mixInto } = require('../../src/emitter');
+
+// topic matching itself is covered in topics.spec.js
 
 function Emitter () {}
 mixInto(Emitter);
-
-describe('Topic matching', function () {
-  const cases = [
-    // pattern, topic, expected
-    ['a.b', 'a.b', true],
-    ['a.b', 'a.c', false],
-    ['a.*', 'a.b', true],
-    ['a.*', 'a.b.c', false],
-    ['a.*', 'a', false],
-    ['*.b', 'a.b', true],
-    ['a.#', 'a.b.c', true],
-    // unlike RabbitMQ routing, a trailing `.#` needs at least the `.`, while a leading `#.` can
-    // match nothing; long-standing behavior from postal/monologue, kept as-is
-    ['a.#', 'a', false],
-    ['#.failed', 'default.connection.failed', true],
-    ['#.failed', 'failed', true],
-    ['#', 'anything.at.all', true],
-    ['my-queue.order.created', 'my-queue.order.created', true],
-    ['*.order.created', 'other-queue.order.created', true],
-    ['my-queue.#', 'my-queue', false],
-    ['my-queue.#', 'my-queue.order.created', true],
-    ['my-queue.#', 'my-queue2.order', false]
-  ];
-  cases.forEach(([pattern, topic, expected]) => {
-    it(`should ${expected ? '' : 'not '}match '${topic}' with '${pattern}'`, function () {
-      matches(pattern, topic).should.equal(expected);
-    });
-  });
-});
 
 describe('Emitter', function () {
   describe('when emitting', function () {
