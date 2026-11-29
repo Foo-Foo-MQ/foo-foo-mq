@@ -21,6 +21,11 @@ const Subscription = require('../../src/subscription');
     inputs: topic matching, emitter and dispatch scenarios (ordering, caching, envelopes, off(),
     pipeline and timing operators, handled counts).
 
+  One deliberate difference from node-monologue: `debounce(ms, true)` runs the first event right
+  away, as postal and the original monologue (on lodash 3) did. node-monologue ignored `immediate`
+  after moving to lodash 4, whose `_.debounce` no longer accepts a boolean third argument; its spec
+  suite never exercised `immediate`.
+
   The scenarios below are ported from those spec suites where spec/behavior/emitter.spec.js did not
   already cover them, so they keep being checked without the original libraries. postal's 44 topic
   matching cases are the same as node-monologue's, so they appear once.

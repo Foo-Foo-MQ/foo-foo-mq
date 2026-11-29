@@ -389,14 +389,17 @@ describe('Subscription timing', function () {
       seen.should.eql([1, 3]);
     });
 
-    it('should ignore immediate on an emitter and deliver the latest event once quiet', function () {
+    // node-monologue 0.4.0 to 2.x ignored `immediate` (a lodash 4 upgrade dropped its boolean form);
+    // the original monologue, on lodash 3, honored it the same way postal did
+    it('should run the first event right away on an emitter too', function () {
       const emitter = new Emitter();
       const seen = [];
       emitter.on('t', (data) => seen.push(data)).debounce(50, true);
-      emitter.emit('t', 1).should.equal(0);
+      emitter.emit('t', 1).should.equal(1);
       emitter.emit('t', 2).should.equal(0);
-      clock.tick(60);
-      seen.should.eql([2]);
+      clock.tick(100);
+      emitter.emit('t', 3).should.equal(1);
+      seen.should.eql([1, 3]);
     });
   });
 });

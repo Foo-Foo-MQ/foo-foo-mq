@@ -171,15 +171,13 @@ class Subscription {
     return this.delay(0);
   }
 
-  // Passes on the latest message once none has arrived for `milliseconds`. On channel
-  // subscriptions (`rabbit.handle`), `immediate` passes on the first message right away instead
-  // and ignores the rest until things go quiet, as postal did; emitter subscriptions ignore it,
-  // as monologue did.
+  // Passes on the latest message once none has arrived for `milliseconds`. With `immediate`, it
+  // passes on the first message right away instead and ignores the rest until things go quiet,
+  // as postal and the original monologue did. (node-monologue 0.4.0 to 2.x silently ignored
+  // `immediate`: moving to lodash 4 dropped the boolean form of `_.debounce`'s third argument.)
   debounce (milliseconds, immediate) {
     assertNumber(milliseconds, 'Milliseconds must be a number');
-    const options = immediate && this._owner && this._owner.supportsImmediateDebounce
-      ? { leading: true, trailing: false }
-      : {};
+    const options = immediate ? { leading: true, trailing: false } : {};
     this.pipeline.push(debounce(function (data, envelope, next) {
       next(data, envelope);
     }, milliseconds, options));

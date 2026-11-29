@@ -186,8 +186,6 @@ class Channel {
 Channel.prototype._cacheUnmatchedTopics = false;
 Channel.prototype._dropEmptyPatterns = true;
 mixInto(Channel);
-// postal honored `debounce(ms, immediate)`; monologue did not (see Subscription#debounce)
-Channel.prototype.supportsImmediateDebounce = true;
 
 module.exports = {
   Channel,
