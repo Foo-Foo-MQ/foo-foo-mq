@@ -15,6 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         node-version: [22.x,24.x,26.x]
+        # RabbitMQ 4 behaves differently from 3 in ways that matter here, e.g. 4.1 raised the
+        # minimum frame_max to 8192, so test against both series
+        rabbitmq: [3-management,4-management]
     steps:
       - uses: actions/checkout@v4
       - name: Use Node.js ${{ matrix.node-version }}
@@ -24,6 +27,8 @@ jobs:
           cache: 'npm'
       - run: ls -lha ${{ github.workspace }}
       - run: npm run run-container
+        env:
+          RABBITMQ_TAG: ${{ matrix.rabbitmq }}
       - run: npm ci
       # Wait until RabbitMQ has finished booting instead of for a fixed time: integration specs
       # that reach the broker while it is still starting up time out. The checks run as the
@@ -44,14 +49,14 @@ jobs:
           exit 1
       - run: npm run ci-coverage
       # each matrix job uploads as one part of a parallel build; the build is
-      # closed by the `coverage` job once every node version has reported
+      # closed by the `coverage` job once every matrix job has reported
       - name: Coveralls
         uses: coverallsapp/github-action@v2
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           file: ./coverage/lcov.info
           format: lcov
-          flag-name: node-${{ matrix.node-version }}
+          flag-name: node-${{ matrix.node-version }}-rabbitmq-${{ matrix.rabbitmq }}
           parallel: true
           # a coverage service outage shouldn't fail an otherwise green build
           fail-on-error: false

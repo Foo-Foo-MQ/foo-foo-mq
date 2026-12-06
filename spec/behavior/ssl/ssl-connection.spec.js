@@ -41,7 +41,7 @@ describe('AMQP Connection', function () {
     });
 
     it('should have all of the provided ssl options', function () {
-      const uri = 'amqps://guest:guest@127.0.0.1:5671/%2f?heartbeat=30&frameMax=4096';
+      const uri = 'amqps://guest:guest@127.0.0.1:5671/%2f?heartbeat=30&frameMax=131072';
 
       const expectedConnectionOptions = {
         servername: '127.0.0.1',
@@ -111,7 +111,7 @@ describe('AMQP Connection', function () {
     });
 
     it('should have all of the provided ssl options', function () {
-      const uri = 'amqps://guest:guest@127.0.0.1:5672/%2f?heartbeat=30&frameMax=4096';
+      const uri = 'amqps://guest:guest@127.0.0.1:5672/%2f?heartbeat=30&frameMax=131072';
 
       const expectedConnectionOptions = {
         servername: '127.0.0.1',

@@ -115,7 +115,9 @@ const Adapter = function (parameters) {
   this.pass = getOption(parameters, 'RABBIT_PASSWORD') || getOption(parameters, 'pass', 'guest');
   this.user = getOption(parameters, 'RABBIT_USER') || getOption(parameters, 'user', 'guest');
   this.vhost = getOption(parameters, 'RABBIT_VHOST') || getOption(parameters, 'vhost', '%2f');
-  this.frameMax = getOption(parameters, 'RABBIT_FRAME_MAX') || getOption(parameters, 'frameMax', 4096);
+  // 131072 is RabbitMQ's own default frame_max. RabbitMQ 4.1 and later refuse anything below
+  // 8192, so the previous default of 4096 couldn't connect to them at all.
+  this.frameMax = getOption(parameters, 'RABBIT_FRAME_MAX') || getOption(parameters, 'frameMax', 131072);
   const timeout = getOption(parameters, 'RABBIT_TIMEOUT') || getOption(parameters, 'timeout', 2000);
   const certPath = getOption(parameters, 'RABBIT_CERT') || getOption(parameters, 'certPath');
   const keyPath = getOption(parameters, 'RABBIT_KEY') || getOption(parameters, 'keyPath');

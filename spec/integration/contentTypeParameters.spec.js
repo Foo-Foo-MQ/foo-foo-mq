@@ -9,6 +9,8 @@ const rabbit = require('../../src/index.js');
 */
 describe('Content Type Parameters', function () {
   const connectionName = 'contentTypeParameters';
+  // amqplib 0.8 defaults frameMax to 4096, which RabbitMQ 4.1 and later refuse
+  const externalUri = 'amqp://guest:guest@127.0.0.1:5672?frameMax=131072';
   const queueName = 'rabbot-q.content-type';
   const exchangeName = 'rabbot-ex.content-type';
   const received = {};
@@ -36,7 +38,7 @@ describe('Content Type Parameters', function () {
       exchanges: [{ name: exchangeName, type: 'fanout', autoDelete: true }],
       queues: [{ name: queueName, autoDelete: true, subscribe: true }],
       bindings: [{ exchange: exchangeName, target: queueName, keys: [] }]
-    }).then(() => amqp.connect('amqp://guest:guest@127.0.0.1:5672'))
+    }).then(() => amqp.connect(externalUri))
       .then((connection) => {
         external = connection;
         return connection.createChannel();
