@@ -21,6 +21,7 @@ function channelFn (options) {
   const channelMock = sinon.mock(channel);
 
   return {
+    channel,
     mock: channelMock,
     factory: function () {
       return Promise.resolve(channel);
@@ -30,7 +31,7 @@ function channelFn (options) {
 
 describe('Queue FSM', function () {
   describe('when initialization fails', function () {
-    let connection, topology, queue, channelMock, options, error;
+    let connection, topology, queue, channel, channelMock, options, error;
 
     before(function (done) {
       options = { name: 'test', type: 'test' };
@@ -39,6 +40,7 @@ describe('Queue FSM', function () {
       topology = emitter();
 
       const ch = channelFn(options);
+      channel = ch.channel;
       channelMock = ch.mock;
       channelMock
         .expects('define')
@@ -75,6 +77,65 @@ describe('Queue FSM', function () {
     describe('when checking in failed state', function () {
       it('should reject check with an error', function () {
         return queue.check().should.be.rejectedWith(/nope/);
+      });
+    });
+
+    describe('when releasing in failed state', function () {
+      before(function () {
+        channelMock
+          .expects('release')
+          .once()
+          .resolves();
+
+        return queue.release();
+      });
+
+      it('should release the channel', function () {
+        channelMock.verify();
+      });
+
+      it('should stop listening to the channel and connection', function () {
+        // otherwise the channel's retries would keep redeclaring the queue after release
+        _.flatten(_.values(channel.channel.handlers)).length.should.equal(0);
+        _.flatten(_.values(connection.handlers)).length.should.equal(0);
+      });
+
+      it('should be released', function () {
+        queue.state.should.equal('released');
+      });
+    });
+
+    after(function () {
+      channelMock.restore();
+    });
+  });
+
+  describe('when the channel cannot be acquired', function () {
+    let queue;
+
+    before(function (done) {
+      const options = { name: 'test', type: 'test' };
+      const connection = emitter();
+      connection.addQueue = noOp;
+      const topology = emitter();
+
+      queue = queueFsm(options, connection, topology, {}, () => Promise.reject(new Error('no channel')));
+      queue.on('failed', function () {
+        done();
+      }).once();
+    });
+
+    it('should be in failed state', function () {
+      queue.state.should.equal('failed');
+    });
+
+    describe('when releasing', function () {
+      before(function () {
+        return queue.release();
+      });
+
+      it('should be released', function () {
+        queue.state.should.equal('released');
       });
     });
   });

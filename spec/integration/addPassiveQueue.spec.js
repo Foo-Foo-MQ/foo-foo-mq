@@ -17,6 +17,9 @@ describe('Adding Queues', function () {
             });
       });
     });
+    it('should close the connection after the failed declare', function () {
+      return rabbit.close('passiveErrorWithNoQueue', true);
+    });
     after(function () {
       rabbit.reset();
       return rabbit.shutdown('passiveErrorWithNoQueue');
