@@ -1,4 +1,4 @@
-const Monologue = require('node-monologue');
+const { mixInto } = require('./emitter');
 const machina = require('machina');
 const format = require('util').format;
 const log = require('./log.js')('rabbot.connection');
@@ -406,7 +406,7 @@ const Connection = function (options, connectionFn, channelFn) {
     }
   });
 
-  Monologue.mixInto(Fsm);
+  mixInto(Fsm);
   return new Fsm();
 };
 
