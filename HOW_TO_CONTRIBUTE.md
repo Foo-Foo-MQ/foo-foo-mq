@@ -35,7 +35,8 @@ to ensure you are on the right version of node before beginning development.
 
 The repo includes a Dockerfile as well as npm commands to build, start and stop and remove the container:
 
- * `npm run run-container` - creates a container named `foofoomq` for tests
+ * `npm run run-container` - creates a container named `foofoomq` for tests, running `rabbitmq:4-management`.
+   Set `RABBITMQ_TAG` to test against another version, e.g. `RABBITMQ_TAG=3-management npm run run-container`
  * `npm run start-container` - starts the container if it was stopped
  * `npm run stop-container` - stops the container only
  * `npm run remove-container` - stops and removes the container entirely
