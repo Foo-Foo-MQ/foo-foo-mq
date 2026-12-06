@@ -6,6 +6,16 @@ global.expect = chai.expect;
 global.sinon = require('sinon');
 process.title = 'rabbot-test';
 
+// CI enables foo-foo-mq's debug output with DEBUG and sets DEBUG_LOG_FILE to write it to a file,
+// uploaded when a job fails, instead of the test output. Writes are synchronous so the last lines
+// before a failure survive mocha's --exit.
+if (process.env.DEBUG_LOG_FILE) {
+  const fs = require('fs');
+  const util = require('util');
+  const fd = fs.openSync(process.env.DEBUG_LOG_FILE, 'a');
+  require('debug').log = (...args) => fs.writeSync(fd, util.format(...args) + '\n');
+}
+
 global.harnessFactory = function (rabbit, cb, expected) {
   let handlers = [];
   let received = [];

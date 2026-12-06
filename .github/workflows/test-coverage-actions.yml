@@ -43,6 +43,20 @@ jobs:
           docker logs foofoomq
           exit 1
       - run: npm run ci-coverage
+        env:
+          # foo-foo-mq's debug output plus mocha's runner events, which show the spec or hook that
+          # was running; spec/setup.js writes it to DEBUG_LOG_FILE instead of the test output
+          DEBUG: 'foo-foo-mq,rabbot.*,mocha:runner'
+          DEBUG_LOG_FILE: debug.log
+      # keep the debug log of a failed job so intermittent failures can be diagnosed
+      - name: Upload debug log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-log-node-${{ matrix.node-version }}-${{ matrix.rabbitmq || 'rabbitmq' }}-attempt-${{ github.run_attempt }}
+          path: debug.log
+          if-no-files-found: ignore
+          retention-days: 14
       # each matrix job uploads as one part of a parallel build; the build is
       # closed by the `coverage` job once every node version has reported
       - name: Coveralls
