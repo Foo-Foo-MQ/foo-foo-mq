@@ -71,8 +71,7 @@ describe('Queue Stats', function () {
   after(function () {
     return rabbit.deleteQueue('rabbot-q.stats', connectionName)
       .then(() => {
-        rabbit.reset();
-        return rabbit.shutdown(connectionName);
+        return rabbit.shutdown().then(() => rabbit.reset());
       });
   });
 });
