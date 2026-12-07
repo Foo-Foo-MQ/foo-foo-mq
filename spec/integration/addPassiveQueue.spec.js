@@ -21,8 +21,7 @@ describe('Adding Queues', function () {
       return rabbit.close('passiveErrorWithNoQueue', true);
     });
     after(function () {
-      rabbit.reset();
-      return rabbit.shutdown('passiveErrorWithNoQueue');
+      return rabbit.shutdown().then(() => rabbit.reset());
     });
   });
 
@@ -44,8 +43,7 @@ describe('Adding Queues', function () {
     after(function () {
       return rabbit.deleteQueue(existingQueueName, 'passiveEnabledWithExistingQueue')
         .then(() => {
-          rabbit.reset();
-          return rabbit.shutdown();
+          return rabbit.shutdown().then(() => rabbit.reset());
         });
     });
   });

@@ -17,8 +17,7 @@ describe('Publishing Messages', function () {
     });
 
     after(function () {
-      rabbit.reset();
-      return rabbit.shutdown();
+      return rabbit.shutdown().then(() => rabbit.reset());
     });
   });
 
@@ -40,8 +39,7 @@ describe('Publishing Messages', function () {
     after(function () {
       return rabbit.deleteExchange('simple.ex', 'temp')
         .then(() => {
-          rabbit.reset();
-          return rabbit.shutdown();
+          return rabbit.shutdown().then(() => rabbit.reset());
         });
     });
   });

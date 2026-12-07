@@ -92,8 +92,7 @@ describe('Content Type Parameters', function () {
     handler.remove();
     return external.close()
       .then(() => {
-        rabbit.reset();
-        return rabbit.shutdown(connectionName);
+        return rabbit.shutdown().then(() => rabbit.reset());
       });
   });
 });

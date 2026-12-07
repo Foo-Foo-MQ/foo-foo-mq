@@ -130,8 +130,7 @@ describe('Channel Failure Resubscribe', function () {
     return rabbit.deleteQueue(queueName, connectionName)
       .then(() => rabbit.deleteExchange(exchangeName, connectionName))
       .then(() => {
-        rabbit.reset();
-        return rabbit.shutdown(connectionName);
+        return rabbit.shutdown().then(() => rabbit.reset());
       });
   });
 });
