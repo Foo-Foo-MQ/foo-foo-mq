@@ -1,7 +1,6 @@
 // This is probably not a true monad, but it seems close based on my current understanding.
 
-const { mixInto } = require('../emitter');
-const machina = require('machina');
+const StateMachine = require('../stateMachine');
 const log = require('../log.js')('foo-foo-mq');
 let staticId = 0;
 
@@ -42,9 +41,8 @@ let staticId = 0;
 */
 
 module.exports = function (options, type, factory, target, close) {
-  const IOMonad = machina.Fsm.extend({
+  const machine = Object.assign(new StateMachine(), {
     id: staticId++,
-    initialState: 'acquiring',
     item: undefined,
     name: options.name,
     waitInterval: options.waitMin || 0,
@@ -188,184 +186,156 @@ module.exports = function (options, type, factory, target, close) {
         });
         this.handle('release');
       }.bind(this));
-    },
-    states: {
-      acquiring: {
-        _onEnter: function () {
-          this._acquire();
-        },
-        blocked: function () {
-          this.deferUntilTransition('acquired');
-        },
-        failed: function () {
-          this.transition('failed');
-        },
-        operate: function () {
-          this.deferUntilTransition('acquired');
-        },
-        release: function () {
-          this.transition('released');
-        },
-        released: function () {
-          this.transition('released');
-        }
-      },
-      acquired: {
-        _onEnter: function () {
-          this.emit('acquired');
-        },
-        acquire: function () {
-          this.emit('acquired');
-        },
-        return: function (raw) {
-          this.emit('return', raw);
-        },
-        blocked: function () {
-          this.transition('blocked');
-        },
-        failed: function () {
-          this.transition('failed');
-        },
-        operate: function (call) {
-          try {
-            const result = this.item[call.operation].apply(this.item, call.argList);
-            if (result && result.then) {
-              result
-                .then(call.resolve, call.reject);
-            } else {
-              call.resolve(result);
-            }
-          } catch (err) {
-            call.reject(err);
-          }
-        },
-        release: function () {
-          // the user has called release during acquired state
-          log.info(`${type} '${this.name}' was closed by the user`);
-          this.transition('releasing');
-        },
-        released: function (reason) {
-          // the remote end initiated close
-          log.warn(`${type} '${this.name}' was closed by the broker with reason '${reason}'`);
-          this.closeReason = reason;
-          this.transition('closed');
-        }
-      },
-      blocked: {
-        failed: function () {
-          this.transition('failed');
-        },
-        operate: function () {
-          this.deferUntilTransition('acquired');
-        },
-        release: function () {
-          // the user has called release during acquired state
-          log.info(`${type} '${this.name}' was closed by the user`);
-          this.transition('releasing');
-        },
-        released: function (reason) {
-          // the remote end initiated close
-          log.warn(`${type} '${this.name}' was closed by the broker with reason '${reason}'`);
-          this.closeReason = reason;
-          this.transition('closed');
-        },
-        unblocked: function () {
-          this.transition('acquired');
-        }
-      },
-      closed: {
-        _onEnter: function () {
-          this._clearBackoffReset();
-          if (this.retry) {
-            clearTimeout(this.retry);
-          }
-          this.emit('closed', this.closeReason);
-          this.item = null;
-          this.closeReason = null;
-        },
-        acquire: function () {
-          this.transition('acquiring');
-        },
-        operate: function (call) {
-          log.info(`Operation '${call.operation}' invoked on closed ${type} '${this.name}'`);
-          this.deferUntilTransition('acquired');
-          this.transition('acquiring');
-        },
-        release: function () {
-          this.transition('released');
-        },
-        released: function () {
-          this.transition('released');
-        }
-      },
-      failed: {
-        _onEnter: function () {
-          this._clearBackoffReset();
-          this.retry = setTimeout(function () {
-            if ((this.waitInterval + this.waitIncrement) < this.waitMax) {
-              this.waitInterval += this.waitIncrement;
-            }
-            this.transition('acquiring');
-          }.bind(this), this.waitInterval);
-        },
-        acquire: function () {
-          if (this.retry) {
-            clearTimeout(this.retry);
-          }
-          this.transition('acquiring');
-        },
-        operate: function () {
-          this.deferUntilTransition('acquired');
-        },
-        release: function () {
-          this.transition('released');
-        },
-        released: function () {
-          // this is expected because the close event fires after the error event on a channel or connection
-        }
-      },
-      releasing: {
-        _onEnter: function () {
-          this._release();
-        },
-        acquire: function () {
-          this.deferUntilTransition('released');
-        },
-        operate: function () {
-          this.deferUntilTransition('released');
-        },
-        release: function () {
-          this.deferUntilTransition('released');
-        },
-        released: function () {
-          this.transition('released');
-        }
-      },
-      released: {
-        _onEnter: function () {
-          this._clearBackoffReset();
-          this._finalize();
-          this.emit('released', this.id);
-        },
-        acquire: function () {
-          this.transition('acquiring');
-        },
-        operate: function (call) {
-          log.warn(`Operation '${call.operation}' invoked on released ${type} '${this.name}' - reacquisition is required.`);
-          call.reject(new Error(`Cannot invoke operation '${call.operation}' on released ${type} '${this.name}'`));
-        },
-        release: function () {
-          this.emit('released');
-        },
-        released: function () {
-          this.emit('released');
-        }
-      }
     }
   });
 
-  mixInto(IOMonad);
-  const machine = new IOMonad();
+  machine._start(`${type}:${options.name}`, 'acquiring', {
+    acquiring: {
+      _onEnter: ({ ctx }) => {
+        ctx._acquire();
+      },
+      blocked: ({ defer }) => {
+        defer({ until: 'acquired' });
+      },
+      failed: 'failed',
+      operate: ({ defer }) => {
+        defer({ until: 'acquired' });
+      },
+      release: 'released',
+      released: 'released'
+    },
+    acquired: {
+      _onEnter: ({ ctx }) => {
+        ctx.emit('acquired');
+      },
+      acquire: ({ ctx }) => {
+        ctx.emit('acquired');
+      },
+      return: ({ ctx }, raw) => {
+        ctx.emit('return', raw);
+      },
+      blocked: 'blocked',
+      failed: 'failed',
+      operate: ({ ctx }, call) => {
+        try {
+          const result = ctx.item[call.operation].apply(ctx.item, call.argList);
+          if (result && result.then) {
+            result
+              .then(call.resolve, call.reject);
+          } else {
+            call.resolve(result);
+          }
+        } catch (err) {
+          call.reject(err);
+        }
+      },
+      release: ({ ctx }) => {
+        // the user has called release during acquired state
+        log.info(`${type} '${ctx.name}' was closed by the user`);
+        ctx.transition('releasing');
+      },
+      released: ({ ctx }, reason) => {
+        // the remote end initiated close
+        log.warn(`${type} '${ctx.name}' was closed by the broker with reason '${reason}'`);
+        ctx.closeReason = reason;
+        ctx.transition('closed');
+      }
+    },
+    blocked: {
+      failed: 'failed',
+      operate: ({ defer }) => {
+        defer({ until: 'acquired' });
+      },
+      release: ({ ctx }) => {
+        // the user has called release during acquired state
+        log.info(`${type} '${ctx.name}' was closed by the user`);
+        ctx.transition('releasing');
+      },
+      released: ({ ctx }, reason) => {
+        // the remote end initiated close
+        log.warn(`${type} '${ctx.name}' was closed by the broker with reason '${reason}'`);
+        ctx.closeReason = reason;
+        ctx.transition('closed');
+      },
+      unblocked: 'acquired'
+    },
+    closed: {
+      _onEnter: ({ ctx }) => {
+        ctx._clearBackoffReset();
+        if (ctx.retry) {
+          clearTimeout(ctx.retry);
+        }
+        ctx.emit('closed', ctx.closeReason);
+        ctx.item = null;
+        ctx.closeReason = null;
+      },
+      acquire: 'acquiring',
+      operate: ({ ctx, defer }, call) => {
+        log.info(`Operation '${call.operation}' invoked on closed ${type} '${ctx.name}'`);
+        defer({ until: 'acquired' });
+        ctx.transition('acquiring');
+      },
+      release: 'released',
+      released: 'released'
+    },
+    failed: {
+      _onEnter: ({ ctx }) => {
+        ctx._clearBackoffReset();
+        ctx.retry = setTimeout(() => {
+          if ((ctx.waitInterval + ctx.waitIncrement) < ctx.waitMax) {
+            ctx.waitInterval += ctx.waitIncrement;
+          }
+          ctx.transition('acquiring');
+        }, ctx.waitInterval);
+      },
+      acquire: ({ ctx }) => {
+        if (ctx.retry) {
+          clearTimeout(ctx.retry);
+        }
+        ctx.transition('acquiring');
+      },
+      operate: ({ defer }) => {
+        defer({ until: 'acquired' });
+      },
+      release: 'released',
+      released: () => {
+        // this is expected because the close event fires after the error event on a channel or connection
+      }
+    },
+    releasing: {
+      _onEnter: ({ ctx }) => {
+        ctx._release();
+      },
+      acquire: ({ defer }) => {
+        defer({ until: 'released' });
+      },
+      operate: ({ defer }) => {
+        defer({ until: 'released' });
+      },
+      release: ({ defer }) => {
+        defer({ until: 'released' });
+      },
+      released: 'released'
+    },
+    released: {
+      _onEnter: ({ ctx }) => {
+        ctx._clearBackoffReset();
+        ctx._finalize();
+        ctx.emit('released', ctx.id);
+      },
+      acquire: 'acquiring',
+      operate: ({ ctx }, call) => {
+        log.warn(`Operation '${call.operation}' invoked on released ${type} '${ctx.name}' - reacquisition is required.`);
+        call.reject(new Error(`Cannot invoke operation '${call.operation}' on released ${type} '${ctx.name}'`));
+      },
+      release: ({ ctx }) => {
+        ctx.emit('released');
+      },
+      released: ({ ctx }) => {
+        ctx.emit('released');
+      }
+    }
+  });
 
   const names = Object.getOwnPropertyNames(target.prototype);
   names.forEach(name => {

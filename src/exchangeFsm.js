@@ -1,5 +1,4 @@
-const machina = require('machina');
-const { mixInto } = require('./emitter');
+const StateMachine = require('./stateMachine');
 const publishLog = require('./publishLog');
 const exLog = require('./log.js')('rabbot.exchange');
 const format = require('util').format;
@@ -25,7 +24,7 @@ function unhandle (handlers) {
 const Factory = function (options, connection, topology, serializers, exchangeFn) {
   // allows us to optionally provide a mock
   exchangeFn = exchangeFn || require('./amqp/exchange');
-  const Fsm = machina.Fsm.extend({
+  const machine = Object.assign(new StateMachine(), {
     name: options.name,
     type: options.type,
     publishTimeout: options.publishTimeout || 0,
@@ -213,148 +212,141 @@ const Factory = function (options, connection, topology, serializers, exchangeFn
 
     retry: function () {
       this.transition('initializing');
-    },
+    }
+  });
 
-    initialState: 'setup',
-    states: {
-      closed: {
-        _onEnter: function () {
-          this._onClose();
-          this.emit('closed');
-        },
-        check: function () {
-          this.deferUntilTransition('ready');
-          this.transition('initializing');
-        },
-        publish: function () {
-          this.deferUntilTransition('ready');
-          this.transition('initializing');
-        }
+  machine._start(`exchange:${options.name}`, 'setup', {
+    closed: {
+      _onEnter: ({ ctx }) => {
+        ctx._onClose();
+        ctx.emit('closed');
       },
-      failed: {
-        _onEnter: function () {
-          this._onFailure(this.failedWith);
-          this.emit('failed', this.failedWith);
-        },
-        check: function (deferred) {
-          deferred.reject(this.failedWith);
-          this.emit('failed', this.failedWith);
-        },
-        release: function (exchange) {
-          this._release(exchange)
-            .then(function () {
-              this.transition('released');
-            }.bind(this));
-        },
-        publish: function (op) {
-          op(this.failedWith);
-        }
+      check: ({ ctx, defer }) => {
+        defer({ until: 'ready' });
+        ctx.transition('initializing');
       },
-      initializing: {
-        _onEnter: function () {
-          exchangeFn(options, topology, this.published, serializers)
-            .then(function (exchange) {
-              this.handle('acquired', exchange);
-            }.bind(this));
-        },
-        acquired: function (exchange) {
-          this._onAcquisition('ready', exchange);
-        },
-        check: function () {
-          this.deferUntilTransition('ready');
-        },
-        closed: function () {
-          this.deferUntilTransition('ready');
-        },
-        release: function () {
-          this.deferUntilTransition('ready');
-        },
-        released: function () {
-          this.transition('initializing');
-        },
-        publish: function () {
-          this.deferUntilTransition('ready');
-        }
+      publish: ({ ctx, defer }) => {
+        defer({ until: 'ready' });
+        ctx.transition('initializing');
+      }
+    },
+    failed: {
+      _onEnter: ({ ctx }) => {
+        ctx._onFailure(ctx.failedWith);
+        ctx.emit('failed', ctx.failedWith);
       },
-      ready: {
-        _onEnter: function () {
-          this.emit('defined');
-        },
-        check: function (deferred) {
-          deferred.resolve();
-          this.emit('defined');
-        },
-        release: function () {
-          this.deferUntilTransition('released');
-          this.transition('releasing');
-        },
-        closed: function () {
-          this.transition('closed');
-        },
-        released: function () {
-          this.deferUntilTransition('releasing');
-        },
-        publish: function (op) {
-          op();
-        }
+      check: ({ ctx }, deferred) => {
+        deferred.reject(ctx.failedWith);
+        ctx.emit('failed', ctx.failedWith);
       },
-      releasing: {
-        _onEnter: function () {
-          this._release()
-            .then(function () {
-              this.transition('released');
-            }.bind(this));
-        },
-        publish: function () {
-          this.deferUntilTransition('released');
-        },
-        release: function () {
-          this.deferUntilTransition('released');
-        }
+      release: ({ ctx }, exchange) => {
+        ctx._release(exchange)
+          .then(() => {
+            ctx.transition('released');
+          });
       },
-      released: {
-        _onEnter: function () {
-          this.emit('released');
-        },
-        check: function () {
-          this.deferUntilTransition('ready');
-        },
-        release: function () {
-          this.emit('released');
-        },
-        publish: function (op) {
-          exLog.warn("Publish called on exchange '%s' after connection was released intentionally. Released connections must be re-established explicitly.", this.name);
-          op(new Error(format("Cannot publish to exchange '%s' after intentionally closing its connection", this.name)));
-        }
+      publish: ({ ctx }, op) => {
+        op(ctx.failedWith);
+      }
+    },
+    initializing: {
+      _onEnter: ({ ctx }) => {
+        exchangeFn(options, topology, ctx.published, serializers)
+          .then((exchange) => {
+            ctx.handle('acquired', exchange);
+          });
       },
-      setup: {
-        _onEnter: function () {
-          this._listen();
-          this.transition('initializing');
-        },
-        publish: function () {
-          this.deferUntilTransition('ready');
-        }
+      acquired: ({ ctx }, exchange) => {
+        ctx._onAcquisition('ready', exchange);
       },
-      unreachable: {
-        _onEnter: function () {
-          this.emit('failed', this.failedWith);
-        },
-        check: function (deferred) {
-          deferred.reject(this.failedWith);
-          this.emit('failed', this.failedWith);
-        },
-        publish: function (op) {
-          op(this.failedWith);
-        }
+      check: ({ defer }) => {
+        defer({ until: 'ready' });
+      },
+      closed: ({ defer }) => {
+        defer({ until: 'ready' });
+      },
+      release: ({ defer }) => {
+        defer({ until: 'ready' });
+      },
+      released: 'initializing',
+      publish: ({ defer }) => {
+        defer({ until: 'ready' });
+      }
+    },
+    ready: {
+      _onEnter: ({ ctx }) => {
+        ctx.emit('defined');
+      },
+      check: ({ ctx }, deferred) => {
+        deferred.resolve();
+        ctx.emit('defined');
+      },
+      release: ({ ctx, defer }) => {
+        defer({ until: 'released' });
+        ctx.transition('releasing');
+      },
+      closed: 'closed',
+      released: ({ defer }) => {
+        defer({ until: 'releasing' });
+      },
+      publish: (args, op) => {
+        op();
+      }
+    },
+    releasing: {
+      _onEnter: ({ ctx }) => {
+        ctx._release()
+          .then(() => {
+            ctx.transition('released');
+          });
+      },
+      publish: ({ defer }) => {
+        defer({ until: 'released' });
+      },
+      release: ({ defer }) => {
+        defer({ until: 'released' });
+      }
+    },
+    released: {
+      _onEnter: ({ ctx }) => {
+        ctx.emit('released');
+      },
+      check: ({ defer }) => {
+        defer({ until: 'ready' });
+      },
+      release: ({ ctx }) => {
+        ctx.emit('released');
+      },
+      publish: ({ ctx }, op) => {
+        exLog.warn("Publish called on exchange '%s' after connection was released intentionally. Released connections must be re-established explicitly.", ctx.name);
+        op(new Error(format("Cannot publish to exchange '%s' after intentionally closing its connection", ctx.name)));
+      }
+    },
+    setup: {
+      _onEnter: ({ ctx }) => {
+        ctx._listen();
+        ctx.transition('initializing');
+      },
+      publish: ({ defer }) => {
+        defer({ until: 'ready' });
+      }
+    },
+    unreachable: {
+      _onEnter: ({ ctx }) => {
+        ctx.emit('failed', ctx.failedWith);
+      },
+      check: ({ ctx }, deferred) => {
+        deferred.reject(ctx.failedWith);
+        ctx.emit('failed', ctx.failedWith);
+      },
+      publish: ({ ctx }, op) => {
+        op(ctx.failedWith);
       }
     }
   });
 
-  mixInto(Fsm);
-  const fsm = new Fsm();
-  connection.addExchange(fsm);
-  return fsm;
+  connection.addExchange(machine);
+  return machine;
 };
 
 module.exports = Factory;
