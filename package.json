@@ -10,7 +10,7 @@
     "CHANGELOG.md"
   ],
   "engines": {
-    "node": ">=22 <=26"
+    "node": ">=22.22 <=26"
   },
   "repository": {
     "type": "git",
@@ -105,7 +105,7 @@
     "amqplib": "~0.8.0",
     "bole": "^4.0.0",
     "debug": "^4.1.1",
-    "machina": "^4.0.2"
+    "machina": "^8.2.0"
   },
   "semistandard": {
     "env": [
