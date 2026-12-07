@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [11.1.2](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v11.1.1...v11.1.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **queue.js:** drop noBatch acks whose channel has failed ([#102](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/102)) ([9c91737](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/9c9173765d4fbdf38a4f42f55eeee53041c365a7))
+
 ### [11.1.1](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v11.1.0...v11.1.1) (2026-12-07)
 
 
