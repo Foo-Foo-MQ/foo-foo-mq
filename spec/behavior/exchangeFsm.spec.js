@@ -87,6 +87,18 @@ describe('Exchange FSM', function () {
         return exchange.check().should.be.rejectedWith('Could not establish a connection to any known nodes.');
       });
     });
+
+    // an unreachable exchange leaves the topology, so nothing replaces it on the connection
+    // after a reconnect and the connection's close still releases it
+    describe('when releasing in unreachable state', function () {
+      before(function () {
+        return exchange.release();
+      });
+
+      it('should resolve the release', function () {
+        exchange.state.should.equal('released');
+      });
+    });
   });
 
   describe('when definition has failed with error', function () {

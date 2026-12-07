@@ -346,6 +346,12 @@ const Factory = function (options, connection, topology, serializers, exchangeFn
         },
         publish: function (op) {
           op(this.failedWith);
+        },
+        release: function () {
+          // the connection was released on becoming unreachable, so this exchange's channel is
+          // already gone. Its 'failed' also removed it from the topology, so a reconnect does not
+          // replace it on the connection, and close/shutdown would wait on this release forever.
+          this.transition('released');
         }
       }
     }
