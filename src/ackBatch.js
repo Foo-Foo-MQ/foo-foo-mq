@@ -156,6 +156,12 @@ AckBatch.prototype._resolveAll = function (status, first, last) {
         }
         this.acking = false;
       }.bind(this));
+  } else {
+    // the marker was set by a message the batch no longer tracks: one acked a second time, or
+    // one from a failed channel whose batch was reset. There is nothing to send, and leaving
+    // acking set would stop every later flush on this queue.
+    this[first] = undefined;
+    this.acking = false;
   }
 };
 

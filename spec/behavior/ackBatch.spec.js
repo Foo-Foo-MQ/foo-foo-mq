@@ -395,4 +395,67 @@ describe('Ack Batching', function () {
       batch.ignoreSignal();
     });
   });
+
+  describe('when a message is acked after the batch stopped tracking it', function () {
+    function track (batch, tag) {
+      const message = batch.getMessageOps(tag);
+      batch.addMessage(message);
+      return message;
+    }
+
+    function flush (batch) {
+      batch._processBatch();
+      return new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    [
+      {
+        reason: 'because its channel failed and the batch was reset',
+        untrack: (batch) => {
+          batch.reset();
+          return Promise.resolve();
+        }
+      },
+      {
+        reason: 'because it was already acked and flushed',
+        untrack: (batch, message) => {
+          message.ack();
+          return flush(batch);
+        }
+      }
+    ].forEach(({ reason, untrack }) => {
+      describe(reason, function () {
+        let batch;
+        const resolved = [];
+        before(function () {
+          batch = new AckBatch('test-queue', 'test-connection', (status, data) => {
+            if (status !== 'waiting') {
+              resolved.push({ status, tag: data.tag });
+            }
+            return Promise.resolve(true);
+          });
+          const untracked = track(batch, 1);
+          return untrack(batch, untracked)
+            .then(() => {
+              resolved.length = 0;
+              untracked.ack();
+              return flush(batch);
+            })
+            .then(() => {
+              track(batch, 2).ack();
+              return flush(batch);
+            });
+        });
+
+        it('should still send acks for the messages it tracks', function () {
+          resolved.should.eql([{ status: 'ack', tag: 2 }]);
+        });
+
+        it('should be ready for the next flush', function () {
+          batch.acking.should.equal(false);
+          batch.messages.should.eql([]);
+        });
+      });
+    });
+  });
 });

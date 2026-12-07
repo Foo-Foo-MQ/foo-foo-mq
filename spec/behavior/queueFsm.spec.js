@@ -3,6 +3,7 @@ const _ = require('lodash');
 const queueFsm = require('../../src/queueFsm');
 const noOp = function () {};
 const emitter = require('./emitter');
+const AckBatch = require('../../src/ackBatch.js');
 
 function channelFn (options) {
   const channel = {
@@ -316,6 +317,53 @@ describe('Queue FSM', function () {
       connection.reset();
       topology.reset();
       channelMock.restore();
+    });
+  });
+
+  describe('when a subscribed queue\'s channel fails with an ack still batched', function () {
+    let connection, topology, queue, ch;
+    const resolved = [];
+
+    before(function () {
+      const options = { name: 'stale-acks', type: 'test' };
+      connection = emitter();
+      connection.addQueue = noOp;
+      topology = emitter();
+      ch = channelFn(options);
+      ch.channel.messages = new AckBatch(options.name, 'test', (status, data) => {
+        if (status !== 'waiting') {
+          resolved.push({ status, tag: data.tag });
+        }
+        return Promise.resolve(true);
+      });
+      ch.mock.expects('define').atLeast(1).resolves(true);
+      ch.mock.expects('subscribe').atLeast(1).resolves(true);
+
+      queue = queueFsm(options, connection, topology, {}, ch.factory);
+      return new Promise((resolve) => queue.once('defined', resolve))
+        .then(() => queue.subscribe())
+        .then(() => {
+          // acked by the handler, but only queued until the next batch flush
+          const message = ch.channel.messages.getMessageOps(1);
+          ch.channel.messages.addMessage(message);
+          message.ack();
+          ch.channel.channel.raise('failed', new Error('406 (PRECONDITION-FAILED)'));
+          // the batch flushes before the channel has been re-acquired: anything sent now
+          // would be replayed on the new channel, where tag 1 is unknown
+          ch.channel.messages._processBatch();
+          return new Promise((resolve) => setTimeout(resolve, 0));
+        });
+    });
+
+    it('should not send the stale ack', function () {
+      resolved.should.eql([]);
+    });
+
+    after(function () {
+      ch.channel.messages.ignoreSignal();
+      connection.reset();
+      topology.reset();
+      ch.mock.restore();
     });
   });
 });
