@@ -125,15 +125,37 @@ function getNoBatchOps (channel, raw, messages, noAck) {
       log.error("Tag %d on '%s' - '%s' cannot be rejected in noAck mode - message will be lost!", raw.fields.deliveryTag, messages.name, messages.connectionName);
     };
   } else {
+    // A delivery tag only means something on the channel that delivered it. Once that channel
+    // has failed or closed, the broker has requeued the message, and the channel wrapper would
+    // hold this operation and replay it on the replacement channel, where the tag is unknown
+    // (the broker closes that channel too) or belongs to another delivery. So it is dropped.
+    const deliveredOn = channel.item;
+    const isStale = (operation) => {
+      if (channel.item === deliveredOn && channel.state !== 'failed' && channel.state !== 'acquiring') {
+        return false;
+      }
+      log.warn("Dropped %s of tag %d on '%s' - '%s': the channel that delivered it is gone, so the broker will redeliver the message",
+        operation, raw.fields.deliveryTag, messages.name, messages.connectionName);
+      return true;
+    };
     ack = function () {
+      if (isStale('ack')) {
+        return;
+      }
       log.debug("Acking tag %d on '%s' - '%s'", raw.fields.deliveryTag, messages.name, messages.connectionName);
       channel.ack({ fields: { deliveryTag: raw.fields.deliveryTag } }, false);
     };
     nack = function () {
+      if (isStale('nack')) {
+        return;
+      }
       log.debug("Nacking tag %d on '%s' - '%s'", raw.fields.deliveryTag, messages.name, messages.connectionName);
       channel.nack({ fields: { deliveryTag: raw.fields.deliveryTag } }, false);
     };
     reject = function () {
+      if (isStale('reject')) {
+        return;
+      }
       log.debug("Rejecting tag %d on '%s' - '%s'", raw.fields.deliveryTag, messages.name, messages.connectionName);
       channel.reject({ fields: { deliveryTag: raw.fields.deliveryTag } }, false, false);
     };
