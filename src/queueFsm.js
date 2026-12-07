@@ -125,6 +125,11 @@ const Factory = function (options, connection, topology, serializers, queueFn) {
       // when the broker closes a subscribed queue's channel (e.g. 406 unknown delivery tag)
       // the channel re-acquires itself, but the consumer is gone and has to be re-established
       handlers.push(queue.channel.on('failed', function () {
+        // delivery tags from the failed channel are invalid on the new one and the broker
+        // requeues those messages itself, so pending acks are discarded now. Until the channel
+        // is re-acquired its operations are deferred and then replayed on the new channel, so
+        // a batch flush in between would send these tags there and fail that channel too.
+        queue.messages.reset();
         if (this.state === 'subscribed') {
           this.resubscribeOnAcquire = true;
         }
@@ -136,9 +141,6 @@ const Factory = function (options, connection, topology, serializers, queueFn) {
           return;
         }
         this.resubscribeOnAcquire = false;
-        // delivery tags from the failed channel are invalid on the new one and the broker
-        // has already requeued those messages, so pending acks must be discarded
-        queue.messages.reset();
         this._define(queue, () => {
           if (options.subscribe) {
             log.info("Restoring subscription to queue '%s' - '%s' after channel failure", options.name, connection.name);
