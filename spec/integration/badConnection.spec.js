@@ -3,6 +3,10 @@ const rabbit = require('../../src/index.js');
 
 describe('Bad Connection', function () {
   const noop = () => {};
+  // Nothing listens on port 1, so these connections are refused without a DNS lookup. Lookups of
+  // hostnames that don't exist can take seconds to fail, and an abandoned lookup keeps one of the
+  // four libuv threadpool threads until it does. Each retry started another, and later specs that
+  // connect to 'localhost' timed out waiting for a thread to resolve it.
   describe('when attempting a connection', function () {
     let error;
     before((done) => {
@@ -13,7 +17,8 @@ describe('Bad Connection', function () {
 
       rabbit.addConnection({
         name: 'silly',
-        server: 'shfifty-five.gov',
+        server: '127.0.0.1',
+        port: 1,
         publishTimeout: 50,
         timeout: 100
       }).catch(noop);
@@ -61,7 +66,8 @@ describe('Bad Connection', function () {
       config = {
         connection: {
           name: 'silly2',
-          server: 'this-is-not-a-real-thing-at-all.org',
+          server: '127.0.0.1',
+          port: 1,
           timeout: 100
         },
         exchanges: [
