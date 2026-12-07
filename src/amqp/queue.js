@@ -1,6 +1,5 @@
 const AckBatch = require('../ackBatch.js');
-const postal = require('postal');
-const dispatch = postal.channel('rabbit.dispatch');
+const { dispatch } = require('../emitter');
 const responses = require('../responses');
 const info = require('../info');
 const log = require('../log')('rabbot.queue');
@@ -457,13 +456,7 @@ function subscribe (channelName, channel, topology, serializers, messages, optio
     if (raw.fields.routingKey === topology.replyQueue.name) {
       onPublish({ activated: responses.publish(correlationId, raw) });
     } else {
-      dispatch.publish({
-        topic,
-        headers: {
-          resolverNoCache: !shouldCacheKeys
-        },
-        data: raw
-      }, onPublish);
+      onPublish({ activated: dispatch.publish(topic, raw, { resolverNoCache: !shouldCacheKeys }) });
     }
   }, options)
     .then(function (result) {

@@ -1,6 +1,4 @@
-const postal = require('postal');
-const Monologue = require('node-monologue');
-const signal = postal.channel('rabbit.ack');
+const { mixInto, ackSignal } = require('./emitter');
 const log = require('./log.js')('rabbot.acknack');
 
 /* log
@@ -252,7 +250,7 @@ AckBatch.prototype.ignoreSignal = function () {
 
 AckBatch.prototype.listenForSignal = function () {
   if (!this.signalSubscription) {
-    this.signalSubscription = signal.subscribe('#', () => {
+    this.signalSubscription = ackSignal.subscribe('#', () => {
       this._processBatch();
     });
   }
@@ -269,6 +267,6 @@ AckBatch.prototype.reset = function () {
   this.receivedCount = 0;
 };
 
-Monologue.mixInto(AckBatch);
+mixInto(AckBatch);
 
 module.exports = AckBatch;
