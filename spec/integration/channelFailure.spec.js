@@ -64,7 +64,6 @@ describe('Channel Failure', function () {
 
   after(function () {
     subscriptions.forEach((subscription) => subscription.off());
-    rabbit.reset();
-    return rabbit.shutdown(connectionName);
+    return rabbit.shutdown().then(() => rabbit.reset());
   });
 });
