@@ -305,13 +305,15 @@ const Factory = function (options, connection, topology, serializers, queueFn) {
           }
           this.emit('failed', this.failedWith);
         },
-        release: function (queue) {
-          if (queue) {
-            this._removeHandlers();
-            queue.release()
-              .then(function () {
-                this.handle('released', queue);
-              });
+        release: function () {
+          // once a channel has been acquired, _listen has registered a releaser for it: it stops
+          // listening to the channel, whose retries would otherwise keep redeclaring the queue,
+          // releases the channel and then reports 'released'. A queue that failed before getting
+          // a channel has nothing to release.
+          if (this.releasers.length) {
+            this._release(false);
+          } else {
+            this.transition('released');
           }
         },
         released: function () {
