@@ -11,10 +11,12 @@ function stallLongEnoughToARegisterMessages () {
 }
 
 describe('No Reply Queue (replyQueue: false)', function () {
-  let messagesToSend;
+  const messagesToSend = 3;
   let harness;
 
   before(function (done) {
+    // done is called once the harness has received messagesToSend messages,
+    // so it must hold the real count before the harness is created
     harness = harnessFactory(rabbit, done, messagesToSend);
     rabbit.configure({
       connection: config.noReplyQueue,
@@ -40,7 +42,6 @@ describe('No Reply Queue (replyQueue: false)', function () {
         }
       ]
     }).then(() => {
-      messagesToSend = 3;
       harness.handle('no.replyQueue');
       for (let i = 0; i < messagesToSend; i++) {
         rabbit.publish('noreply-ex.direct', {
