@@ -179,6 +179,41 @@ describe('Connection FSM', function () {
       });
     });
 
+    describe('when closing with a queue whose release fails', function () {
+      let connection, monad, onConnecting, closed;
+      before(function (done) {
+        monad = connectionMonadFn();
+        connection = connectionFn({ name: 'release-fails' }, function () {
+          return monad;
+        });
+        onConnecting = connection.on('connecting', function () {
+          process.nextTick(function () {
+            monad.raise('acquired');
+          });
+        });
+        connection.once('connected', function () {
+          onConnecting.unsubscribe();
+          done();
+        });
+      });
+
+      before(function () {
+        connection.addQueue({ name: 'fails', release: () => Promise.reject(new Error('release failed')) });
+        connection.addQueue({ name: 'succeeds', release: () => Promise.resolve(true) });
+        monad.close = function () {
+          closed = true;
+          monad.raise('released');
+          return Promise.resolve(true);
+        };
+        return connection.close();
+      });
+
+      it('should still close the connection', function () {
+        closed.should.equal(true);
+        connection.state.should.equal('closed');
+      });
+    });
+
     describe('when connecting (with failed initial attempt)', function () {
       let connection, monad, badEvent, onAcquiring, channel;
       before(function (done) {

@@ -326,9 +326,18 @@ const Connection = function (options, connectionFn, channelFn) {
           this.emit('closing');
           const closeList = queues.concat(exchanges);
           if (closeList.length) {
+            // a queue or exchange that fails to release must not keep the connection open: a
+            // single rejection would skip _closer and leave close/shutdown pending forever
             Promise
-              .all(closeList.map((channel) => channel.release()))
-              .then(() => this._closer());
+              .allSettled(closeList.map((channel) => channel.release()))
+              .then((results) => {
+                results.forEach((result) => {
+                  if (result.status === 'rejected') {
+                    log.warn("Failed to release a channel while closing connection '%s': %s", this.name, result.reason);
+                  }
+                });
+                this._closer();
+              });
           } else {
             this._closer();
           }
