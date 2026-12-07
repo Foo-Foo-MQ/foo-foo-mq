@@ -366,4 +366,64 @@ describe('Queue FSM', function () {
       ch.mock.restore();
     });
   });
+
+  // When a queue's channel is reacquired the queue is declared again. If the queue is released
+  // while that declare is still in flight, its outcome must not move the queue out of 'released':
+  // a 'failed' there also makes the topology forget the queue, so it isn't rebuilt on reconnect.
+  ['rejects', 'resolves'].forEach(function (outcome) {
+    describe(`when released while a redeclare is in flight and the redeclare ${outcome}`, function () {
+      let queue, pending, defines;
+      const events = [];
+
+      before(function () {
+        defines = 0;
+        const options = { name: 'test', type: 'test' };
+        const connection = emitter();
+        connection.addQueue = noOp;
+        const channel = {
+          channel: emitter(),
+          messages: { changeName: noOp },
+          define: function () {
+            defines++;
+            if (defines === 1) {
+              return Promise.resolve({ queue: 'test' });
+            }
+            return new Promise(function (resolve, reject) {
+              pending = { resolve, reject };
+            });
+          },
+          release: () => Promise.resolve(),
+          getMessageCount: () => 0
+        };
+        queue = queueFsm(options, connection, emitter(), {}, () => Promise.resolve(channel));
+        return new Promise((resolve) => queue.once('defined', resolve))
+          .then(() => {
+            queue.on('failed', () => events.push('failed'));
+            queue.on('defined', () => events.push('defined'));
+            channel.channel.raise('acquired');
+            return queue.release();
+          })
+          .then(() => {
+            if (outcome === 'rejects') {
+              pending.reject(new Error('Channel ended, no reply will be forthcoming'));
+            } else {
+              pending.resolve({ queue: 'test' });
+            }
+            return new Promise((resolve) => setTimeout(resolve, 10));
+          });
+      });
+
+      it('should have started the redeclare before releasing', function () {
+        defines.should.equal(2);
+      });
+
+      it('should stay released', function () {
+        queue.state.should.equal('released');
+      });
+
+      it('should not emit failed or defined after release', function () {
+        events.should.eql([]);
+      });
+    });
+  });
 });

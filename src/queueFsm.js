@@ -39,11 +39,21 @@ const Factory = function (options, connection, topology, serializers, queueFn) {
     releasers: [],
 
     _define: function (queue, onReady) {
+      // a declare can still be in flight when the queue is released (e.g. the redeclare after its
+      // channel was reacquired); its outcome no longer applies and must not move the queue out of
+      // releasing/released, where a 'failed' would also remove the queue from the topology
+      const isReleased = () => this.state === 'releasing' || this.state === 'released';
       const onError = function (err) {
+        if (isReleased()) {
+          return;
+        }
         this.failedWith = err;
         this.transition('failed');
       }.bind(this);
       const onDefined = function (defined) {
+        if (isReleased()) {
+          return;
+        }
         if (!this.name) {
           this.name = defined.queue;
           options.name = defined.queue;
