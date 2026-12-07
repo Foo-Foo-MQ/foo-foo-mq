@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [11.1.1](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v11.1.0...v11.1.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **queueFsm.js:** ignore a redeclare that finishes after the queue was released ([#99](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/99)) ([4403309](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/4403309c24d52c824f041b32f98ee268036e9880))
+* **queueFsm.js:** keep acks from a failed channel off its replacement ([#101](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/101)) ([94f8686](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/94f86866456a725a2e9099bc3e2cf8ad49645b9b))
+
 ## [11.1.0](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v11.0.0...v11.1.0) (2026-12-07)
 
 
