@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [11.1.0](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v11.0.0...v11.1.0) (2026-12-07)
+
+
+### Features
+
+* **emitter.js:** replace node-monologue and postal with an internal topic bus ([#92](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/92)) ([67f2b61](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/67f2b613aeaf06dab94e6c648df5f4c97df2b329)), closes [#86](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/86)
+
+
+### Bug Fixes
+
+* **connection.js:** default frameMax to 131072 so RabbitMQ 4.1+ accepts the connection ([#94](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/94)) ([d79cf93](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/d79cf939009e7516aa66bf80e0a18f16b8c9b19f))
+* **queueFsm.js:** release queues that failed so close and shutdown no longer hang ([#95](https://github.com/Foo-Foo-MQ/foo-foo-mq/issues/95)) ([9ea6b09](https://github.com/Foo-Foo-MQ/foo-foo-mq/commit/9ea6b090f08d61a8bf1e42758785a5be0f021119))
+
 ## [11.0.0](https://github.com/Foo-Foo-MQ/foo-foo-mq/compare/v10.1.3...v11.0.0) (2026-11-28)
 
 
